@@ -1,0 +1,159 @@
+"""Stage 'light': mixes the light groups, cleans the noise and takes the reflection picture.
+
+Fast to repeat: change GROUPS or WHITE_BALANCE in hall.py and run it again, no new bake needed.
+Writes to work/<hall>/bake: lightmap.npy, probe.exr
+"""
+import cv2
+import numpy as np
+import pyoidn
+from scipy.spatial import cKDTree
+
+from . import core, images, scene
+
+SAME_PLANE, SAME_FACING = .008, .95         # metres / cosine: texels that belong to one flat surface
+
+
+def nearest_fill(colour, mask):
+    _, lab = cv2.distanceTransformWithLabels((~mask).astype("u1"), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.nonzero(mask)
+    lut = np.zeros(lab.max() + 1, int)
+    lut[lab[mask]] = np.arange(len(ys))
+    return colour[ys[lut[lab]], xs[lut[lab]]]
+
+
+def smooth_fill(c, w):
+    """Fill the gaps from coarser levels, so noise is not smeared into streaks at island edges."""
+    if min(w.shape) <= 2 or w.shape[0] % 2:
+        return np.where(w[..., None] > 0, c, (c * w[..., None]).sum((0, 1)) / max(w.sum(), 1e-6)).astype("f")
+    h, k = w.shape[0] // 2, w.shape[1] // 2
+    ww = w.reshape(h, 2, k, 2).sum((1, 3))
+    cc = (c * w[..., None]).reshape(h, 2, k, 2, 3).sum((1, 3)) / np.maximum(ww[..., None], 1e-6)
+    up = cv2.resize(smooth_fill(cc, np.minimum(ww, 1)).astype("f"), (w.shape[1], w.shape[0]))
+    return np.where(w[..., None] > 0, c, up)
+
+
+def denoise(colour):
+    colour, out = np.ascontiguousarray(colour.astype("f")), np.zeros_like(colour, "f")
+    dev = pyoidn.Device()
+    dev.commit()
+    f = pyoidn.Filter(dev, pyoidn.OIDN_FILTER_TYPE_RT_LIGHTMAP)
+    for name, a in ((pyoidn.OIDN_IMAGE_COLOR, colour), (pyoidn.OIDN_IMAGE_OUTPUT, out)):
+        f.set_image(name, a, pyoidn.OIDN_FORMAT_FLOAT3, a.shape[1], a.shape[0])
+    f.commit()
+    f.execute()
+    return out
+
+
+def surface_average(points, normals, values, weight, queries, reach, sigma, neighbours):
+    """Mean of the real neighbours in the hall (same flat surface), across lightmap islands."""
+    tree, out = cKDTree(points), np.empty((len(queries), 3), "f")
+    total = np.empty(len(queries), "f")
+    for i in range(0, len(queries), 40000):
+        q = queries[i:i + 40000]
+        d, k = tree.query(q[:, :3], k=neighbours, distance_upper_bound=reach, workers=-1)
+        ok = k < len(points)
+        k = np.where(ok, k, 0)
+        plane = abs(((points[k] - q[:, None, :3]) * q[:, None, 3:]).sum(-1))
+        facing = (normals[k] * q[:, None, 3:]).sum(-1)
+        w = np.where(ok & (plane < SAME_PLANE) & (facing > SAME_FACING),
+                     np.exp(-(np.where(ok, d, 0) / sigma) ** 2) * weight[k], 0)
+        total[i:i + 40000] = w.sum(1)
+        out[i:i + 40000] = (values[k] * w[..., None]).sum(1) / np.maximum(w.sum(1), 1e-9)[:, None]
+    return out, total
+
+
+def clean(raw, position, normal, reach=1.0):
+    """Returns the finished light and the mask of texels that carry real light."""
+    mask, c = raw[..., 3] > .5, np.ascontiguousarray(raw[..., :3]).astype("f")
+    lum = (c.mean(-1) * mask).astype("f")              # texels buried inside other parts are black: ignore them
+    local = cv2.blur(lum, (5, 5)) / np.maximum(cv2.blur(mask.astype("f"), (5, 5)), 1e-6)
+    mask &= ~(cv2.dilate((mask & (local < .02)).astype("u1"), np.ones((3, 3))) > 0)
+    w = mask.astype("f")                               # clamp single bright dots against their surroundings
+    local = cv2.blur(np.log1p(c) * w[..., None], (7, 7)) / np.maximum(cv2.blur(w, (7, 7)), 1e-6)[..., None]
+    c = np.minimum(c, np.expm1(local) * 4 + .05)
+
+    n = normal[..., :3] * 2 - 1
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
+    at = np.nonzero(mask)
+    p, n, v = position[..., :3][at], n[at], c[at]
+    queries = np.concatenate([p, n], 1)
+    near, total = surface_average(p, n, v, np.ones(len(p), "f"), queries, .07 * reach, .035 * reach, 64)
+    average = c.copy()
+    average[at] = np.where(total[:, None] > 1e-6, near, v)
+    smooth = denoise(smooth_fill(c, w))
+
+    # wide islands keep the denoised light; narrow ones and island edges use their surroundings in the hall
+    inside = cv2.distanceTransform(mask.astype("u1"), cv2.DIST_L2, 5)
+    wide = inside.copy()
+    for _ in range(3):
+        wide = cv2.dilate(wide, np.ones((9, 9)))
+    k = mask.shape[0] / 2048
+    trust = np.clip((wide - 9 * k) / (9 * k), 0, 1) * np.clip((inside - 1) / (4 * k), 0, 1)
+    trust = trust * trust * (3 - 2 * trust)
+    best = smooth * trust[..., None] + average * (1 - trust[..., None])
+    t, b = trust[at], best[at]
+    lit = np.clip((b.mean(-1) - .15) / .15, 0, 1)      # half-buried texels are too dark to trust
+    pick = np.random.default_rng(0).random(len(p)) < .2
+    low = np.nonzero((t < .999) | (b.mean(-1) < .3))[0]
+    far, total = surface_average(p[pick], n[pick], np.log(b[pick] + 1e-3), ((.25 + t) * lit)[pick],
+                                 queries[low], .17 * reach, .075 * reach, 256)
+    far = np.where(total[:, None] > 1e-4, np.exp(far) - 1e-3, b[low])
+    k = (t * lit)[low][:, None]
+    out = smooth.copy()
+    out[at[0][low], at[1][low]] = smooth[at[0][low], at[1][low]] * k + far * (1 - k)
+    return out, mask
+
+
+def run(hall):
+    d = hall.bake
+    layout = core.read_json(core.need(d / "layout.json", "bake " + hall.name))["objects"]
+    raw = {g: np.load(core.need(d / ("raw_%s.npy" % g), "bake " + hall.name)) for g in hall.GROUPS}
+    position, normal = np.load(d / "position.npy"), np.load(d / "normal.npy")
+    cover, done = next(iter(raw.values()))[..., 3:], {}
+    for i, name in enumerate(("lightmap", "probe")):
+        weights = tuple(w[i] for w in hall.GROUPS.values())
+        if weights not in done:
+            mix = np.concatenate([sum(a[..., :3] * w for a, w in zip(raw.values(), weights)), cover], -1)
+            out, mask = clean(mix, position, normal, hall.CLEAN_REACH)
+            if hall.FINISH:
+                hall.FINISH(out, position, normal, mask, layout)
+            done[weights] = (np.maximum(nearest_fill(out, mask), 0) * np.array(hall.WHITE_BALANCE)).astype("f")
+        if name == "lightmap":
+            np.save(d / "lightmap.npy", done[weights])
+        else:
+            images.write_exr(d / "probe_light.exr", done[weights][::-1])
+    print("light: median %.2f, brightest 1%% above %.2f" % tuple(np.percentile(done[weights][mask], (50, 99))))
+    probe_picture(hall)
+
+
+def probe_picture(hall):
+    """What the reflective materials see from the middle of the hall."""
+    import bpy
+    d = hall.bake
+    s = scene.open_blend(d / "joined.blend")
+    scene.world()
+    lm = bpy.data.images.load(str(d / "probe_light.exr"))
+    lm.colorspace_settings.name = "Non-Color"
+    for m in bpy.data.objects["Hall"].data.materials:
+        nodes, links = m.node_tree.nodes, m.node_tree.links
+        if any(k in m.name for k in ("Gold", "Mirror", "Glass")):
+            continue                                   # metal and glass keep their real look
+        p, emit = scene.principled(m), nodes.new("ShaderNodeEmission")
+        if "LED" in m.name:
+            emit.inputs[0].default_value, emit.inputs[1].default_value = (1, .90, .74, 1), hall.LED_GLOW
+        else:
+            uv, light, mul = (nodes.new("ShaderNode" + k) for k in ("UVMap", "TexImage", "VectorMath"))
+            uv.uv_map, light.image, mul.operation = "LM", lm, "MULTIPLY"
+            links.new(uv.outputs[0], light.inputs[0])
+            links.new(light.outputs[0], mul.inputs[1])
+            base = p.inputs["Base Color"]
+            if base.links:
+                links.new(base.links[0].from_socket, mul.inputs[0])
+            else:
+                mul.inputs[0].default_value = base.default_value[:3]
+            links.new(mul.outputs[0], emit.inputs[0])
+        links.new(emit.outputs[0], scene.output(m).inputs[0])
+    c = s.cycles
+    c.samples, c.use_adaptive_sampling, c.use_denoising, c.max_bounces = 48, False, True, 4
+    scene.panorama_camera(hall.PROBE)
+    scene.render(d / "probe.exr", (2048, 1024))

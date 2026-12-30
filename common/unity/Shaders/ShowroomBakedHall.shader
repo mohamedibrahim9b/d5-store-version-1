@@ -1,0 +1,182 @@
+// Light for the hall is baked in Blender and stored in _LightMap (second UV set).
+// The shader only reads it and adds one reflection sample: no live lights, no shadows, cheap on phones.
+Shader "Showroom/Baked Hall"
+{
+    Properties
+    {
+        [MainTexture] _BaseMap ("Albedo", 2D) = "white" {}
+        [MainColor] _BaseColor ("Colour", Color) = (1,1,1,1)
+        [Normal] _BumpMap ("Normal map", 2D) = "bump" {}
+        _BumpScale ("Normal strength", Float) = 0
+        _Metallic ("Metallic", Range(0,1)) = 0
+        _Roughness ("Roughness", Range(0.02,1)) = 0.5
+        _Reflectance ("Reflectance (non-metal)", Range(0,0.2)) = 0.04
+        [HDR] _EmissionColor ("Emission", Color) = (0,0,0,1)
+        [NoScaleOffset] _LightMap ("Baked light (Blender)", 2D) = "white" {}
+        [NoScaleOffset] _ReflectionCube ("Reflection (Blender)", Cube) = "black" {}
+        _ReflectionMips ("Reflection blur levels", Float) = 6
+        _ProbePosition ("Reflection centre", Vector) = (0,2,0,0)
+        _RoomMin ("Room box min", Vector) = (-6.3,0,-6.3,0)
+        _RoomMax ("Room box max", Vector) = (6.3,4.5,6.3,0)
+        _RoundRoom ("Round room: radius, ceiling height", Vector) = (0,3.75,0,0)
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        Cull [_Cull]
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        TEXTURE2D(_BaseMap);        SAMPLER(sampler_BaseMap);
+        TEXTURE2D(_BumpMap);        SAMPLER(sampler_BumpMap);
+        TEXTURE2D(_LightMap);       SAMPLER(sampler_LightMap);
+        TEXTURECUBE(_ReflectionCube); SAMPLER(sampler_ReflectionCube);
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            half4 _BaseColor;
+            half4 _EmissionColor;
+            float4 _ProbePosition;
+            float4 _RoomMin;
+            float4 _RoomMax;
+            float4 _RoundRoom;
+            half4 _ReflectionCube_HDR;
+            half _BumpScale;
+            half _Metallic;
+            half _Roughness;
+            half _Reflectance;
+            half _ReflectionMips;
+            half _Cull;
+        CBUFFER_END
+
+        struct Attributes
+        {
+            float4 positionOS : POSITION;
+            float3 normalOS : NORMAL;
+            float4 tangentOS : TANGENT;
+            float2 uv : TEXCOORD0;
+            float2 lightUV : TEXCOORD1;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+
+        struct Varyings
+        {
+            float4 positionCS : SV_POSITION;
+            float4 uv : TEXCOORD0;          // xy = material, zw = baked light
+            float3 positionWS : TEXCOORD1;
+            half3 normalWS : TEXCOORD2;
+            half4 tangentWS : TEXCOORD3;
+            UNITY_VERTEX_OUTPUT_STEREO
+        };
+
+        Varyings Vert(Attributes v)
+        {
+            Varyings o = (Varyings)0;
+            UNITY_SETUP_INSTANCE_ID(v);
+            UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+            o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+            o.positionCS = TransformWorldToHClip(o.positionWS);
+            o.uv = float4(v.uv * _BaseMap_ST.xy + _BaseMap_ST.zw, v.lightUV);
+            o.normalWS = (half3)TransformObjectToWorldNormal(v.normalOS);
+            o.tangentWS = half4((half3)TransformObjectToWorldDir(v.tangentOS.xyz), v.tangentOS.w * GetOddNegativeScale());
+            return o;
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Name "Forward"
+            Tags { "LightMode"="UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma target 3.0
+            #pragma multi_compile_instancing
+
+            // Where the reflected ray meets the room, so the picture lines up with the real walls.
+            float3 RoomDirection(float3 positionWS, float3 r)
+            {
+                float3 safe = float3(abs(r.x) < 1e-4 ? 1e-4 : r.x, abs(r.y) < 1e-4 ? 1e-4 : r.y, abs(r.z) < 1e-4 ? 1e-4 : r.z);
+                float t;
+                if (_RoundRoom.x > 0)
+                {
+                    float2 p = positionWS.xz - _ProbePosition.xz;
+                    float a = max(dot(r.xz, r.xz), 1e-6), b = dot(p, r.xz), c = dot(p, p) - _RoundRoom.x * _RoundRoom.x;
+                    t = (sqrt(max(b * b - a * c, 0)) - b) / a;
+                    if (r.y > 1e-4) t = min(t, (_RoundRoom.y - positionWS.y + _RoomMin.y) / r.y);
+                }
+                else
+                {
+                    float3 hit = max((_RoomMax.xyz - positionWS) / safe, (_RoomMin.xyz - positionWS) / safe);
+                    t = min(min(hit.x, hit.y), hit.z);
+                }
+                return positionWS + r * t - _ProbePosition.xyz;
+            }
+
+            half4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
+            {
+                half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy).rgb * _BaseColor.rgb;
+                half3 baked = SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, i.uv.zw).rgb;
+
+                half3 n = normalize(i.normalWS);
+                if (_BumpScale > 0)
+                {
+                    half3 b = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, i.uv.xy), _BumpScale);
+                    half3 side = cross(n, i.tangentWS.xyz) * i.tangentWS.w;
+                    n = normalize(i.tangentWS.xyz * b.x + side * b.y + n * b.z);
+                }
+                n = front ? n : -n;
+
+                half3 v = (half3)normalize(_WorldSpaceCameraPos - i.positionWS);
+                half nv = saturate(dot(n, v));
+                float3 dir = RoomDirection(i.positionWS, reflect(-v, n));
+                half mip = _Roughness * (1.7 - 0.7 * _Roughness) * _ReflectionMips;
+                half4 env = SAMPLE_TEXTURECUBE_LOD(_ReflectionCube, sampler_ReflectionCube, dir, mip);
+                half envAlpha = max(_ReflectionCube_HDR.w * (env.a - 1.0) + 1.0, 0.0);
+                half3 reflection = env.rgb * (_ReflectionCube_HDR.x * PositivePow(envAlpha, _ReflectionCube_HDR.y));
+
+                half keep = 0.96 * (1 - _Metallic);
+                half3 f0 = lerp(_Reflectance.xxx, albedo, _Metallic);
+                half grazing = saturate(2 - _Roughness - keep);
+                half fresnel = Pow4(1 - nv);
+                half r2 = _Roughness * _Roughness;
+                half3 specular = lerp(f0, grazing.xxx, fresnel) * reflection / (r2 * r2 + 1);
+
+                return half4(albedo * baked * keep + specular + _EmissionColor.rgb, 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment FragDepth
+            #pragma multi_compile_instancing
+            half FragDepth(Varyings i) : SV_Target { return i.positionCS.z; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormals" }
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment FragNormals
+            #pragma multi_compile_instancing
+            half4 FragNormals(Varyings i, bool front : SV_IsFrontFace) : SV_Target
+            {
+                half3 n = normalize(i.normalWS);
+                return half4(front ? n : -n, 0);
+            }
+            ENDHLSL
+        }
+    }
+}
