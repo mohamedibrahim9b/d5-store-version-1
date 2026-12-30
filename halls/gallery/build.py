@@ -262,7 +262,7 @@ def build_trims(col):
         moulding(b, ROOM, pts, mat, True)
     b.build(col)
     b = Builder("Trim_Cornice_Blocks", pad=.02)
-    blocks(b, ROOM, 4.30, 4.405, .045, .10, .235, GOLD, .008, .20)
+    blocks(b, ROOM, 4.30, 4.405, .045, .13, .305, GOLD, .008, .20)
     b.build(col)
 
 
@@ -278,9 +278,9 @@ def build_entablature(col):
     for p, q in zip(EDGE, EDGE[1:]):
         d = V(q[0] - p[0], q[1] - p[1], 0)
         n = V(d.y, -d.x, 0).normalized()
-        meander(key, Flat(V(*p, 0) + n * .015, d.normalized(), Z, n), .06, d.length - .06, 5.45, .043)
+        meander(key, Flat(V(*p, 0) + n * .015, d.normalized(), Z, n), .06, d.length - .06, 5.45, .043, 1.2)
     key.build(col)
-    blocks(blk, EDGE, 5.78, 5.900, .115, .10, .40, GOLD, .03, .12)
+    blocks(blk, EDGE, 5.78, 5.900, .115, .11, .46, GOLD, .03, .12)
     blk.build(col)
     led = Builder("LED_Cove", pad=.02)
     sweep(led, path, [(.10, ZS + .008, LED), (-.08, ZS + .008, None)], closed=True)
@@ -313,8 +313,8 @@ class Vault:
         return V(self.a * math.cos(t), y, self.z + self.r * math.sin(t)) - self.normal(s) * e
 
 
-COFFER_RINGS = [(0, 0, GOLD), (.012, -.018, GOLD), (.045, -.018, GOLD), (.057, 0, PLASTER), (.125, 0, PLASTER), (.150, .085, PLASTER), (.195, .085, GOLD),
-                (.205, .070, GOLD), (.232, .070, GOLD), (.244, .085, PLASTER)]
+COFFER_RINGS = [(0, 0, GOLD), (.028, -.022, GOLD), (.057, 0, PLASTER), (.125, 0, PLASTER), (.150, .085, PLASTER), (.195, .085, GOLD),
+                (.219, .066, GOLD), (.244, .085, PLASTER)]
 
 
 def coffer(b, gold, v, s0, s1, y0, y1, n, k=1.0):
@@ -342,8 +342,8 @@ def coffer(b, gold, v, s0, s1, y0, y1, n, k=1.0):
     s, y = (s0 + s1) / 2, (y0 + y1) / 2
     nn = v.normal(s)
     u, o, r = nn.cross(Y), v.p(s, y, rings[-1][1] - .012), min(s1 - s0, y1 - y0) * .5 - .30 * k
-    flower(gold, o, u, Y, nn, r, 10, .040, GOLD, boss=0.05, light=True)
-    flower(gold, o + nn * .028, u, Y, nn, r * .56, 8, .035, GOLD, boss=.30, turn=.2, light=True)
+    flower(gold, o, u, Y, nn, r, 8, .040, GOLD, boss=0, light=True, shape=PETAL_BLUNT)
+    flower(gold, o + nn * .028, u, Y, nn, r * .56, 6, .035, GOLD, boss=.30, turn=.2, light=True, shape=PETAL_INNER_FAR)
 
 
 def rib(b, gold, v, y0, y1):
@@ -354,14 +354,14 @@ def rib(b, gold, v, y0, y1):
                           ([(y1 - .11, -.045), (y1 - .10, -.06), (y1 - .05, -.085), (y1, -.06), (y1, 0)], GOLD, -X)):
         b.smooth_group()
         sheet(b, [[v.p(s, y, e) for s in ss] for y, e in sec], mat, way)
-    mid, k = (y0 + y1) / 2, round(v.length / .20)
+    mid, k = (y0 + y1) / 2, round(v.length / .24)
     for i in range(k):
         s = v.length * (i + .5) / k
         nn, o = v.normal(s), v.p(s, mid, -.047)
         t = nn.cross(Y)
         for side in (-1, 1):
             d = (t * .80 + Y * side * .60).normalized()
-            leaf(gold, o, d, nn.cross(d), nn, .27, .095, .022, GOLD, shape=LONG_LIGHT)
+            leaf(gold, o, d, nn.cross(d), nn, .32, .105, .022, GOLD, shape=LEAF_FAR)
 
 
 def vault_field(b, gold, v, y0, y1, rows, gap, size=1.0, deep=None):
@@ -461,8 +461,8 @@ def build_aisle_ceiling(col):
 
 # ------------------------------------------------------------------ COLUMNS
 def build_columns(col):
-    place(col, fluted_column(col, "Column", 0, ZA, seg=14), "Column", [((s * COL_X, y + d * GAP, 0), 0) for y in PAIRS for d in (1, -1) for s in (1, -1)])
-    place(col, fluted_column(col, "Column_Landing", LAND_Z, ZA, seg=14), "Column_Landing", [((s * x, -9.98, LAND_Z), 0) for x in (2.30, COL_X) for s in (1, -1)])
+    place(col, fluted_column(col, "Column", 0, ZA, seg=14, lean=True), "Column", [((s * COL_X, y + d * GAP, 0), 0) for y in PAIRS for d in (1, -1) for s in (1, -1)])
+    place(col, fluted_column(col, "Column_Landing", LAND_Z, ZA, seg=14, lean=True), "Column_Landing", [((s * x, -9.98, LAND_Z), 0) for x in (2.30, COL_X) for s in (1, -1)])
     b, r, h = Builder("Pilaster", pad=.02), .17, 4.22 - LAND_Z         # half columns on the far wall
     b.smooth_group()
     b.lathe([(r + .10, 0), (r + .10, .12), (r + .07, .14)], MARBLE_L, 9, 90, 270, flip=True)
@@ -629,10 +629,10 @@ def build_sconces(col):
 
 
 def build_plants(col):
-    src = cypress(col, "Plant_Cypress", V(0, 0, 0), 3, tall=1.80, wide=.30, count=420, size=1.30)
+    src = cypress(col, "Plant_Cypress", V(0, 0, 0), 3, tall=1.80, wide=.30, count=240, size=1.70, pot_seg=14)
     spots = [((s * 5.1, y, 0), 1.3 * i + (s > 0)) for i, y in enumerate((11.36, 5.06, -4.28)) for s in (1, -1)]
     place(col, src, "Plant_Cypress", spots)
-    src = strelitzia(col, "Plant_Leafy", V(0, 0, 0), 9)
+    src = strelitzia(col, "Plant_Leafy", V(0, 0, 0), 9, pot_seg=14)
     place(col, src, "Plant_Leafy", [((s * 4.7, -8.72, 0), .8 * s) for s in (1, -1)])
 
 

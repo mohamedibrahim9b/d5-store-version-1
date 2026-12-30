@@ -317,6 +317,10 @@ LONG = ((0, .40), (.30, .82), (.62, 1.0), (.86, .74), (.965, .36), (1, .0))   # 
 PETAL_LIGHT = ((0, .42), (.66, 1.0), (1, .0))                             # pointed: small corner leaves only
 PETAL_BLUNT = ((0, .42), (.58, 1.0), (.94, .60))                          # keeps the round look of a flower
 LONG_LIGHT = ((0, .45), (.50, 1.0), (.88, .66), (1, .0))
+PETAL_FAR = ((0, .42), (.60, 1.0), (1, .0))                               # fewer rows: ornaments seen from several metres away
+LEAF_FAR = ((0, .45), (.52, 1.0), (1, .0))
+PETAL_INNER_FAR = ((0, .40), (.93, .97))                                  # one row: only for the small flower inside a bigger one
+ACANTHUS_FAR = ((0, .50), (.30, 1.0), (.47, .68), (.70, .94), (1, .0))    # one leaf with the lobed outline of three
 LONG_SOFT = ((0, .40), (.32, .84), (.64, 1.0), (.92, .62), (1, .0))       # one row less than LONG, same round tip
 
 
@@ -333,12 +337,14 @@ def leaf(b, o, u, v, n, length, width, h, mat, curl=0.0, shape=LONG, lift=0.0):
             b.poly([p0[k], p1[k], p1[k + 1], p0[k + 1]], [t0[k], t1[k], t1[k + 1], t0[k + 1]], mat, ch, n)
 
 
-def flower(b, o, u, v, n, r, petals, h, mat, boss=0.24, turn=0.0, light=False):
+def flower(b, o, u, v, n, r, petals, h, mat, boss=0.24, turn=0.0, light=False, shape=None):
     for i in range(petals):
         a = turn + 2 * math.pi * i / petals
         d, e = u * math.cos(a) + v * math.sin(a), v * math.cos(a) - u * math.sin(a)
         leaf(b, o + d * (r * 0.10), d, e, n, r * 0.90, 1.75 * r * math.sin(math.pi / petals), h, mat,
-             shape=PETAL_BLUNT if light else PETAL)
+             shape=shape or (PETAL_BLUNT if light else PETAL))
+    if shape and not boss:
+        return
     k, ch = 6 if light else 8, b.new_chart()
     ring = [o + (u * math.cos(2 * math.pi * i / k) + v * math.sin(2 * math.pi * i / k)) * (r * boss) + n * h * .5
             for i in range(k)]

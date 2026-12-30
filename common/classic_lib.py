@@ -8,14 +8,15 @@ from fixture_lib import *  # noqa: F401,F403
 
 
 # ------------------------------------------------------------------ COLUMNS
-def fluted_column(col, name, z0, z1, seg=18):
+def fluted_column(col, name, z0, z1, seg=18, lean=False):
     """Slender fluted marble column from z0 up to z1 (metres), Corinthian capital under the entablature.
-    Proportions from the Gallery reference: shaft about 0.47 m across for 4.5 m of height."""
+    Proportions from the Gallery reference: shaft about 0.47 m across for 4.5 m of height.
+    lean = about a third fewer triangles, for halls with many columns."""
     b, h = Builder(name, pad=.03), z1 - z0
     square_slab(b, .335, 0, .14, MARBLE_L)
-    base_rings(b, .235, .14, 24, 0, 360, .72, light=True)
+    base_rings(b, .235, .14, 16 if lean else 24, 0, 360, .72, light=True)
     shaft(b, .32, h - .70, .235, .205, seg, 0, 360, light=True)
-    rich_capital(b, .205, h - .70, .60, .54)
+    rich_capital(b, .205, h - .70, .60, .54, lean)
     square_slab(b, .315, h - .12, h - .07, GOLD, bottom=True)
     square_slab(b, .345, h - .07, h + .012, GOLD, bottom=True)
     ob = b.build(col)
@@ -33,15 +34,18 @@ def place(col, src, base, spots):
             instance(col, src, "%s_%02d" % (base, i), loc, rot)
 
 
-def rich_capital(b, r, z, h, k=1.0):
+def rich_capital(b, r, z, h, k=1.0, lean=False):
     """Corinthian capital: darker bell, two rows of curling leaves in bright gold, big corner scrolls. k = size, 1 for r = 0.46."""
     b.smooth_group()
     b.lathe([(r - .004 * k, z), (r + .045 * k, z + .01 * k), (r + .045 * k, z + .06 * k), (r + .004 * k, z + .07 * k), (r + .01 * k, z + h * .5),
-             (r + .07 * k, z + h * .80), (r + .13 * k, z + h)], GOLD_DARK, 16, flip=True)
+             (r + .07 * k, z + h * .80), (r + .13 * k, z + h)], GOLD_DARK, 12 if lean else 16, flip=True)
     for n, ln, w, curl, lift, off in ((8, .44, .36, .13, .020, 0), (8, .72, .30, .17, .006, .5)):
         for i in range(n):
             d = direction(360 * (i + off) / n)
             o, side = d * (r + .008 * k) + Z * (z + .07 * k), UP.cross(d)
+            if lean:
+                leaf(b, o, UP, side, d, h * ln, w * .80 * k, .052 * k, GOLD, curl=curl * k, lift=lift * k, shape=ACANTHUS_FAR)
+                continue
             leaf(b, o, UP, side, d, h * ln, w * .62 * k, .045 * k, GOLD, curl=curl * k, lift=lift * k, shape=LONG_SOFT)
             for s in (-1, 1):                                         # side lobes give the leaf its acanthus outline
                 u = (UP + side * s * .36).normalized()
@@ -52,11 +56,12 @@ def rich_capital(b, r, z, h, k=1.0):
         side = UP.cross(d)
         for s in (-1, 1):
             c = d * (r + .235 * k) + side * (s * .075 * k) + Z * (z + h * .80)
-            pts = [d * (r + .03 * k) + side * (s * .13 * k) + Z * (z + h * .46)] + spiral(c, side * s, UP, .13 * k, .025 * k, 210, -230, 10)
+            pts = [d * (r + .03 * k) + side * (s * .13 * k) + Z * (z + h * .46)] + spiral(c, side * s, UP, .13 * k, .025 * k, 210, -230, 7 if lean else 10)
             ribbon(b, pts, d, .062 * k, .035 * k, GOLD, flat=True)
     for q in (0, 90, 180, 270):                                       # small flower in the middle of each side
         d = direction(q)
-        flower(b, d * (r + .15 * k) + Z * (z + h * .88), UP.cross(d), UP, d, .11 * k, 6, .03 * k, GOLD, boss=.3, light=True)
+        flower(b, d * (r + .15 * k) + Z * (z + h * .88), UP.cross(d), UP, d, .11 * k, 6, .03 * k, GOLD, boss=.3, light=True,
+               shape=PETAL_FAR if lean else None)
 
 
 # ------------------------------------------------------------------ WALL AND CEILING ORNAMENTS
@@ -83,9 +88,9 @@ def palmette(b, f, x, y, r, h=.08, spread=75, n=7):
         leaf(b, f.p(x, y, h), d, f.n.cross(d), f.n, r * (1 - .28 * abs(2 * i / (n - 1) - 1)), r * .30, .03, GOLD, curl=.03, shape=LONG_LIGHT)
 
 
-def meander(b, f, u0, u1, z, cell=.05):
-    """Greek key, one flat gold line. f.p(u, z, h)."""
-    n = max(1, round((u1 - u0) / (6 * cell)))
+def meander(b, f, u0, u1, z, cell=.05, wide=1.0):
+    """Greek key, one flat gold line. f.p(u, z, h). wide = stretch along the wall, for fewer repeats."""
+    n = max(1, round((u1 - u0) / (6 * cell * wide)))
     k, chart = (u1 - u0) / (6 * n), None
     for i in range(n):
         if i % 10 == 0:
@@ -159,15 +164,15 @@ BIG_LEAF, BARK, STEM, PEBBLES = (atlas(4, 516, 508, 1020), atlas(516, 516, 764, 
                                  atlas(772, 644, 1020, 1020))
 
 
-def pot(b, c, r, h):
+def pot(b, c, r, h, seg=20):
     """Dark marble planter with brass foot and rim, filled with pebbles."""
     k = r / .27
-    b.lathe([(r * .74, 0), (r * .74, .030), (r * .70, .042)], GOLD, 20, centre=c, flip=True)
+    b.lathe([(r * .74, 0), (r * .74, .030), (r * .70, .042)], GOLD, seg, centre=c, flip=True)
     b.smooth_group()
-    b.lathe([(r * .70, .042), (r * .74, .070), (r * .90, h * .55), (r * .97, h - .055)], MARBLE_D, 20, centre=c, flip=True)
+    b.lathe([(r * .70, .042), (r * .74, .070), (r * .90, h * .55), (r * .97, h - .055)], MARBLE_D, seg, centre=c, flip=True)
     b.smooth_group()
     b.lathe([(r * .97, h - .055), (r * 1.03, h - .040), (r * 1.03, h - .012), (r, h),
-             (r * .92, h), (r * .90, h - .045)], GOLD, 20, centre=c, flip=True)
+             (r * .92, h), (r * .90, h - .045)], GOLD, seg, centre=c, flip=True)
     b.smooth_group()
     ch, m, rr = b.new_chart(), 14, r * .905
     ring = [(rr * math.cos(2 * math.pi * i / m), rr * math.sin(2 * math.pi * i / m)) for i in range(m)]
@@ -178,10 +183,10 @@ def pot(b, c, r, h):
                uv1=[PEBBLES(.5 + a / rr * .5, .5 + d / rr * .33) for a, d in ((0, 0), p, q)])
 
 
-def cypress(col, name, c, seed, tall=1.62, wide=.185, count=860, size=1.0):
+def cypress(col, name, c, seed, tall=1.62, wide=.185, count=860, size=1.0, pot_seg=20):
     """Potted cypress; tall = height of the foliage, wide = its radius, size = leaf size."""
     rng, b, h = np.random.default_rng(seed), Builder(name, c, pad=0.04), .42
-    pot(b, c, max(.20, wide * .82), h)
+    pot(b, c, max(.20, wide * .82), h, pot_seg)
     b.smooth_group()
     tube(b, [c + Vector((0, 0, h - .05)), c + Vector((.004, 0, h + .10)), c + Vector((0, 0, h + .24))],
          [.026, .021, .019], 6, BARK, PLANTS)
@@ -216,10 +221,10 @@ def cypress(col, name, c, seed, tall=1.62, wide=.185, count=860, size=1.0):
     return b.build(col)
 
 
-def strelitzia(col, name, c, seed):
+def strelitzia(col, name, c, seed, pot_seg=20):
     """Potted bird-of-paradise plant: a few large arching leaves."""
     rng, b, h = np.random.default_rng(seed), Builder(name, c, pad=0.05), .50
-    pot(b, c, .29, h)
+    pot(b, c, .29, h, pot_seg)
     count = 17
     for i in range(count):
         a = i * 2.399 + rng.uniform(-.2, .2)
