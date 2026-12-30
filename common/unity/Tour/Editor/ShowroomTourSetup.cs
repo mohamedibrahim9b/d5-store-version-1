@@ -1,6 +1,7 @@
 // ShowroomTourSetup.cs  -  must stay in an "Editor" folder.
 //       Showroom > Connect The Three Halls
-// Runs the setup of each hall in a scene of its own (the baked reflections need every hall at the origin), adds the visitor,
+// Runs the setup of each hall in a scene of its own (the baked reflections need every hall at the origin), joins its parts by
+// material (ShowroomHallMerge), adds the visitor,
 // the round stick and the pressable doors, and puts the scenes in Build Settings with the gallery first. Safe to run again.
 #if UNITY_EDITOR
 using System.Collections.Generic;
@@ -72,10 +73,14 @@ public static class ShowroomTourSetup
 
             GameObject model = scene.GetRootGameObjects().FirstOrDefault(g => g.name == hall);
             if (model == null) { Debug.LogError("[Showroom Tour] SETUP FAILED: " + hall + " was not built. See the message above."); return; }
-            foreach (MeshFilter f in model.GetComponentsInChildren<MeshFilter>())
-                if (!f.TryGetComponent(out MeshCollider _)) f.gameObject.AddComponent<MeshCollider>().sharedMesh = f.sharedMesh;
 
             var rig = new GameObject(RigName);
+            string[] moving = Doors.Where(d => d.Hall == hall && d.Leaves != null).Select(d => d.Leaves).ToArray();
+            if (ShowroomHallMerge.Merge(model, rig.transform, home + "/Generated/" + hall + "_Merged.asset",
+                                        r => moving.Any(r.name.StartsWith)) == null) return;
+            foreach (MeshFilter f in model.GetComponentsInChildren<MeshFilter>().Concat(rig.GetComponentsInChildren<MeshFilter>()))
+                if (!f.TryGetComponent(out MeshCollider _)) f.gameObject.AddComponent<MeshCollider>().sharedMesh = f.sharedMesh;
+
             TourPlayer player = AddPlayer(rig.transform, Starts[hall]);
             AddControls(rig.transform, player);
             foreach (DoorDef d in Doors.Where(d => d.Hall == hall))
