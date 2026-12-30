@@ -75,6 +75,7 @@ public static class ShowroomTourSetup
             if (model == null) { Debug.LogError("[Showroom Tour] SETUP FAILED: " + hall + " was not built. See the message above."); return; }
 
             var rig = new GameObject(RigName);
+            rig.AddComponent<TourHud>();                      // temporary test numbers, top left
             string[] moving = Doors.Where(d => d.Hall == hall && d.Leaves != null).Select(d => d.Leaves).ToArray();
             if (ShowroomHallMerge.Merge(model, rig.transform, home + "/Generated/" + hall + "_Merged.asset",
                                         r => moving.Any(r.name.StartsWith)) == null) return;
