@@ -29,16 +29,16 @@ def FINISH(light, position, normal, mask, layout):
     def ramp(v, a, b):
         t = ((v - a) / (b - a)).clip(0, 1)
         return t * t * (3 - 2 * t)
-    vault, rear, landing = z > 6.0, ramp(-y, 3.5, 8.5), ramp(-y, 8.3, 9.1)
+    vault, rear = z > 6.0, ramp(-y, 3.5, 8.5)
     small = ramp(-y, 9.12, 9.6) * (x < 2.12) * vault                       # narrow: its light is packed closer
     band = (y < -13.6) * (z > 4.50) * (z < 5.31) * (1 - ramp(x, 1.2, 2.9))  # middle of the gold band over the niche
-    light *= (1 - .38 * small - .55 * band)[..., None]
+    light *= (1 - .38 * small - .525 * band)[..., None]
     glow = (light.mean(-1) - .45).clip(0, None) * (z > 5.28) * (x < 4.4)
     keep = 1 / (1 + (.6 + .4 * rear) * glow)
     light *= keep[..., None]
     light[..., 0] *= 1 + .08 * (1 - keep)                                   # less of the whiter strip leaves a warmer light
     light[..., 2] *= 1 - .08 * (1 - keep)
-    light *= (1 - .12 * landing * ramp(z, 3.5, 4.5) - .12 * rear * (1 - landing) * vault)[..., None]
+    light *= (1 + vault * (.20 - .144 * rear))[..., None]
 
 
 ATLAS_SCALE = (("LED_*", .3), ("Floor_Under", .05), ("Wall_Sign_*", 1.8), ("Sign_Dept_*", .6), ("Downlights_*", .5), ("*Greek_Key", .5), ("*Blocks", .6),
