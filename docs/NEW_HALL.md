@@ -43,7 +43,7 @@ python showroom.py draft garden
 
 بعد الـ build شغّل فحص الـ Lightmap، لو فيه أوجه بتشارك نفس بكسلات الـ Lightmap هتبوظ بعض الضو:
 ```
-/tmp/v13/bin/python common/pipeline/lightmap_overlap.py work/garden/GardenHall.blend
+work/venv/bin/python common/pipeline/lightmap_overlap.py work/garden/GardenHall.blend
 ```
 المفروض يطلع 0 px في كل حتة، أو رقم صغير جدًا على حواف الحروف.
 
@@ -57,6 +57,7 @@ python showroom.py light garden
 - لو عايز تظبط توازن الإضاءة بس: عدّل `GROUPS` وشغّل `light`.
 - الخبز بيكون على 2048 و`LIGHT_SIZE = 1024` في `hall.py` بيصغّره وقت التصدير. ما تخبزش على 1024 مباشرة، الحيطان الرفيعة بتطلع مبقّعة.
 - القاعات اللي تفاصيلها أقل من 30 texel للمتر محتاجة `CLEAN_REACH` أكبر.
+- بعد الخبز النهائي احفظ نسخة صغيرة منه: `python -m common.pipeline.backup save garden`. بيها تقدر تغيّر الإضاءة بعدين من غير خبز.
 
 ## 4. Unity
 ```

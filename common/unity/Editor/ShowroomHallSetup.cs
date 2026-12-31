@@ -253,7 +253,7 @@ public static class ShowroomHallSetup
         // which the hall shader does not read, so every shadow is lost. RGB9E5 keeps the light and runs on every phone.
         // Computers use it too, so the pictures taken there match the phone.
         if (light)
-            foreach (string platform in new[] { "Android", "iPhone", "Standalone" })
+            foreach (string platform in new[] { "Android", "iPhone", "Standalone", "WebGL" })
                 t.SetPlatformTextureSettings(new TextureImporterPlatformSettings
                     { name = platform, overridden = true, maxTextureSize = 2048, format = TextureImporterFormat.RGB9E5 });
         t.SaveAndReimport();

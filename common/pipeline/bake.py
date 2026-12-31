@@ -175,9 +175,16 @@ def bake_pass(kind, res, materials, **options):
     return a.reshape(res, res, 4)
 
 
+def places(out, res, everything):
+    """Where each texel sits in the hall and which way it faces, used for cleaning. A few seconds, always the same."""
+    for kind, name, options in (("POSITION", "position", {}), ("NORMAL", "normal", {"normal_space": "OBJECT"})):
+        np.save(out / (name + ".npy"), bake_pass(kind, res, everything.data.materials, **options))
+
+
 def run(hall, res=2048, samples=128, only=None):
     out = hall.bake
     out.mkdir(parents=True, exist_ok=True)
+    (out / "masks.npz").unlink(missing_ok=True)        # belongs to the bake that was restored from a backup
     s = scene.open_blend(core.need(hall.blend, "build " + hall.name))
     scene.world()
     lights = rig(hall)
@@ -235,14 +242,13 @@ def run(hall, res=2048, samples=128, only=None):
             raw[new[..., 3] > .5] = new[new[..., 3] > .5]
         np.save(out / ("raw_%s.npy" % g), raw)
 
-    everything = join([target] + rest)                 # where each texel sits in the hall, used for cleaning
+    everything = join([target] + rest)
     everything.name, c.samples = "Hall", 1
     for m in everything.data.materials:
         for n in m.node_tree.nodes:
             if n.type == "NORMAL_MAP":
                 n.inputs["Strength"].default_value = 0
-    for kind, name, options in (("POSITION", "position", {}), ("NORMAL", "normal", {"normal_space": "OBJECT"})):
-        np.save(out / (name + ".npy"), bake_pass(kind, res, everything.data.materials, **options))
+    places(out, res, everything)
     for sockets in metals:
         for socket, value in sockets:
             socket.default_value = value

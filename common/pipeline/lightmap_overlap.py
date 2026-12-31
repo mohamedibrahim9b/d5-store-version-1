@@ -1,7 +1,7 @@
 """Check that no two faces share the same lightmap pixels (they would bake each other's light).
 
 Run with Blender's Python on a built hall, for example:
-    /tmp/v13/bin/python common/pipeline/lightmap_overlap.py work/gallery/GalleryHall.blend
+    work/venv/bin/python common/pipeline/lightmap_overlap.py work/gallery/GalleryHall.blend
 Rasterises every unique mesh's LightmapUV at 2048 px and counts pixels covered by more than one triangle.
 A good hall reports 0 px, or a tiny number on sharp letter edges.
 """

@@ -70,12 +70,17 @@ def surface_average(points, normals, values, weight, level, queries, reach, sigm
     return out, total
 
 
-def clean(raw, position, normal, reach=1.0):
-    """Returns the finished light and the mask of texels that carry real light."""
-    mask, c = raw[..., 3] > .5, np.ascontiguousarray(raw[..., :3]).astype("f")
-    lum = (c.mean(-1) * mask).astype("f")              # texels buried inside other parts are black: ignore them
+def not_buried(raw):
+    """Texels that carry real light: those inside other parts are black."""
+    mask = raw[..., 3] > .5
+    lum = (np.ascontiguousarray(raw[..., :3]).astype("f").mean(-1) * mask).astype("f")
     local = cv2.blur(lum, (5, 5)) / np.maximum(cv2.blur(mask.astype("f"), (5, 5)), 1e-6)
-    mask &= ~(cv2.dilate((mask & (local < .02)).astype("u1"), np.ones((3, 3))) > 0)
+    return mask & ~(cv2.dilate((mask & (local < .02)).astype("u1"), np.ones((3, 3))) > 0)
+
+
+def clean(raw, position, normal, reach=1.0, mask=None):
+    """Returns the finished light and the mask of texels that carry real light."""
+    mask, c = not_buried(raw) if mask is None else mask.copy(), np.ascontiguousarray(raw[..., :3]).astype("f")
     w = mask.astype("f")                               # clamp single bright dots against their surroundings
     local = cv2.blur(np.log1p(c) * w[..., None], (7, 7)) / np.maximum(cv2.blur(w, (7, 7)), 1e-6)[..., None]
     c = np.minimum(c, np.expm1(local) * 4 + .05)
@@ -132,18 +137,27 @@ def behind_lamps(hall, position, normal, raw):
     return cv2.dilate(hidden, np.ones((3, 3))) > 0     # one more: texels that are half covered
 
 
+def mixes(hall):
+    """The baked groups mixed for the light map and for the reflection picture: {weights: rgb + cover}, position, normal."""
+    d = hall.bake
+    raw = {g: np.load(core.need(d / ("raw_%s.npy" % g), "bake " + hall.name)) for g in hall.GROUPS}
+    position, normal = np.load(d / "position.npy"), np.load(d / "normal.npy")
+    cover = next(iter(raw.values()))[..., 3:].copy()
+    cover[behind_lamps(hall, position, normal, np.concatenate([sum(a[..., :3] for a in raw.values()), cover], -1))] = 0
+    kinds = [tuple(w[i] for w in hall.GROUPS.values()) for i in (0, 1)]
+    return kinds, {k: np.concatenate([sum(a[..., :3] * w for a, w in zip(raw.values(), k)), cover], -1)
+                   for k in dict.fromkeys(kinds)}, position, normal
+
+
 def run(hall):
     d = hall.bake
     layout = core.read_json(core.need(d / "layout.json", "bake " + hall.name))["objects"]
-    raw = {g: np.load(core.need(d / ("raw_%s.npy" % g), "bake " + hall.name)) for g in hall.GROUPS}
-    position, normal = np.load(d / "position.npy"), np.load(d / "normal.npy")
-    cover, done = next(iter(raw.values()))[..., 3:].copy(), {}
-    cover[behind_lamps(hall, position, normal, np.concatenate([sum(a[..., :3] for a in raw.values()), cover], -1))] = 0
-    for i, name in enumerate(("lightmap", "probe")):
-        weights = tuple(w[i] for w in hall.GROUPS.values())
+    kinds, mixed, position, normal = mixes(hall)
+    # A restored backup brings its own masks: one texel more or less would shift every random pick in clean().
+    known, done = np.load(d / "masks.npz") if (d / "masks.npz").is_file() else {}, {}
+    for name, weights in zip(("lightmap", "probe"), kinds):
         if weights not in done:
-            mix = np.concatenate([sum(a[..., :3] * w for a, w in zip(raw.values(), weights)), cover], -1)
-            out, mask = clean(mix, position, normal, hall.CLEAN_REACH)
+            out, mask = clean(mixed[weights], position, normal, hall.CLEAN_REACH, known[name] if name in known else None)
             if hall.FINISH:
                 hall.FINISH(out, position, normal, mask, layout)
             done[weights] = (np.maximum(nearest_fill(out, mask), 0) * np.array(hall.WHITE_BALANCE)).astype("f")

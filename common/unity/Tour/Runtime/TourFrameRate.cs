@@ -10,7 +10,11 @@ namespace ShowroomTour
         static void Apply()
         {
             QualitySettings.vSyncCount = 0;          // let the target below decide, not the screen refresh
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Application.targetFrameRate = -1;        // a browser keeps its own rhythm, a fixed number makes it stutter
+#else
             Application.targetFrameRate = 60;
+#endif
         }
     }
 }
