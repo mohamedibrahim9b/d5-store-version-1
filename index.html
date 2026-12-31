@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>جولة قاعات D5</title>
+<meta name="claude:search" content="A walkable 3D tour of three connected showroom halls: a main gallery, a kids hall and a sneakers hall. Walk with an on-screen stick or the arrow keys, drag to look around, and tap a glowing door to enter the next hall. Cream marble, brass and warm light. Also known as a virtual showroom or 3D store walkthrough.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#12192b;color:#f6efe2;color-scheme:dark;font:16px/1.6 "Cairo",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overscroll-behavior:none}
+#view{position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+canvas{width:100%;height:100%;display:block;outline:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#start{position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:radial-gradient(120% 90% at 50% 0,#2a3452,#12192b 65%);transition:opacity .6s;overflow:auto}
+#start.gone{opacity:0;pointer-events:none}
+.box{width:min(440px,100%);text-align:center}
+.arch{display:block;width:104px;margin:0 auto 12px}
+h1{font-size:32px;line-height:1.2;margin:0 0 6px;text-wrap:balance}
+p{margin:0 0 16px;color:#d9cfba}
+.bar{height:8px;border-radius:8px;background:#ffffff1f;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#d9b36a;border-radius:8px}
+#say{margin:10px 0 18px;font-variant-numeric:tabular-nums}
+ul{list-style:none;margin:0;padding:14px 0 0;border-top:1px solid #ffffff24;display:grid;gap:4px;font-size:15px;color:#d9cfba;text-align:start}
+b{color:#f6efe2;font-weight:600}
+#turn{position:fixed;inset-inline-start:16px;bottom:calc(28px + env(safe-area-inset-bottom));max-width:56%;padding:6px 14px;min-height:40px;border:0;border-radius:20px;background:#12192bd9;color:#f6efe2;font:inherit;font-size:13px}
+[hidden]{display:none!important}
+@media(max-height:460px){.arch{display:none}h1{font-size:26px}ul{gap:0;font-size:14px}}
+@media(prefers-reduced-motion:reduce){#start{transition:none}}
+</style>
+</head>
+<body>
+<div id="view"><canvas id="unity-canvas" tabindex="-1"></canvas></div>
+<div id="start"><div class="box">
+<svg class="arch" viewBox="0 0 104 92" fill="none" stroke="#d9b36a" stroke-width="3" aria-hidden="true"><path d="M8 90V46a44 44 0 0 1 88 0v44"/><path d="M22 90V48a30 30 0 0 1 60 0v42" opacity=".7"/><path d="M36 90V50a16 16 0 0 1 32 0v40" opacity=".45"/><path d="M2 90h100"/></svg>
+<h1>جولة قاعات D5</h1>
+<p>القاعة الرئيسية، والأطفال، والكوتشيهات</p>
+<div class="bar"><i id="fill"></i></div>
+<div id="say" role="status">بيحمّل…</div>
+<ul>
+<li><b>امشي:</b> العصاية تحت على الشمال، أو أسهم الكيبورد</li>
+<li><b>بص حواليك:</b> اسحب بصباعك أو بالماوس</li>
+<li><b>قرّب:</b> صباعين على الشاشة، أو عجلة الماوس</li>
+<li><b>ادخل قاعة:</b> دوس على العلامة المنوّرة قدام الباب</li>
+</ul>
+</div></div>
+<button id="turn" type="button" hidden>لفّ الموبايل بالعرض ✕</button>
+<script>
+{
+const $ = id => document.getElementById(id), sizes = {"data.bin": 28605920, "code.bin": 6154942}, got = {};
+const total = Object.values(sizes).reduce((a, b) => a + b, 0), mb = n => (n / 1e6).toFixed(0);
+const fail = text => { $('say').textContent = text; };
+const show = () => {
+  const n = Object.values(got).reduce((a, b) => a + b, 0);
+  $('fill').style.width = Math.min(92, 92 * n / total) + '%';
+  $('say').textContent = n < total ? `بيحمّل ${mb(n)} من ${mb(total)} ميجا` : 'بيجهّز القاعات…';
+};
+// The big files are stored packed: count the bytes as they arrive and unpack them on the way to the game.
+const plain = window.fetch.bind(window);
+window.fetch = async (url, options) => {
+  const name = String(url.url || url).split('/').pop().split('?')[0];
+  if (!(name in sizes)) return plain(url, options);
+  const answer = await plain(url, options);
+  if (!answer.ok) throw new Error(name + ' ' + answer.status);
+  const count = new TransformStream({ transform(part, out) { got[name] = (got[name] || 0) + part.length; show(); out.enqueue(part); } });
+  const body = answer.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip'));
+  return new Response(body, { headers: { 'Content-Type': name.startsWith('code') ? 'application/wasm' : 'application/octet-stream' } });
+};
+const turn = $('turn'), upright = matchMedia('(orientation:portrait) and (pointer:coarse)');
+let playing = false, closed = false;
+let timer = 0;
+const hint = () => {
+  turn.hidden = !playing || closed || !upright.matches;
+  if (!turn.hidden && !timer) timer = setTimeout(() => { closed = true; hint(); }, 5000);      // said once, then out of the way
+};
+turn.onclick = () => { closed = true; hint(); };
+upright.addEventListener('change', hint);
+
+// A finger on the hall moves only the hall. Without this a pull downwards also drags the window of the app that shows the page.
+// The game reads the fingers itself, so it does not miss anything.
+for (const what of ['touchstart', 'touchmove'])
+  document.addEventListener(what, e => { if (playing && e.cancelable && e.target === $('unity-canvas')) e.preventDefault(); }, { passive: false });
+for (const what of ['gesturestart', 'gesturechange', 'contextmenu']) document.addEventListener(what, e => e.preventDefault(), { passive: false });
+
+const run = () => createUnityInstance($('unity-canvas'), {
+  dataUrl: 'game/data.bin', frameworkUrl: 'game/framework.js', codeUrl: 'game/code.bin',
+  streamingAssetsUrl: 'StreamingAssets', companyName: 'D5', productName: 'D5 Showroom', productVersion: '1',
+  devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2), matchWebGLToCanvasSize: true,
+  showBanner: (text, type) => { if (type === 'error') fail('حصلت مشكلة: ' + text); else console.warn(text); },
+}, p => { if (p > .9) $('fill').style.width = 90 + p * 10 + '%'; }).then(game => {
+  window.game = game; playing = true; $('start').classList.add('gone'); $('unity-canvas').focus(); hint();
+}).catch(e => fail('ما اشتغلتش على المتصفح ده: ' + (e && e.message || e)));
+
+if (!window.DecompressionStream || !window.WebGL2RenderingContext) fail('المتصفح ده قديم. افتح اللينك من متصفح أحدث.');
+else { const s = document.createElement('script'); s.src = 'game/loader.js'; s.onload = run; s.onerror = () => fail('التحميل وقف. حدّث الصفحة.'); document.body.append(s); }
+}
+</script>
+</body>
+</html>
