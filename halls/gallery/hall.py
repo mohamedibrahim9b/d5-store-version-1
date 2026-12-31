@@ -21,6 +21,20 @@ def LIGHTS(rig):
         rig.spot((p.x, p.y, p.z - .05), 46, angle=2.1, blend=.8, soft=.08, colour=(1, .90, .77))
 
 
+def FINISH(light, position, normal, mask, layout):
+    """The far vault is narrow, so its hidden light is packed closer and came out 60% brighter than the main vault.
+    Bring it down to the same level, and the middle of the gold band under it."""
+    x, y, z = abs(position[..., 0]), position[..., 1], position[..., 2]
+
+    def ramp(v, a, b):
+        t = ((v - a) / (b - a)).clip(0, 1)
+        return t * t * (3 - 2 * t)
+    bay = ramp(-y, 9.12, 9.6) * (x < 2.12)
+    vault, trim = bay * (z > 6.0), bay * (z > 5.28) * (z <= 6.0) * (y > -13.95)
+    band = (y < -13.6) * (z > 4.50) * (z < 5.31) * (1 - ramp(x, 1.2, 2.9))
+    light *= (1 - .38 * vault - .15 * trim - .45 * band)[..., None]
+
+
 ATLAS_SCALE = (("LED_*", .3), ("Floor_Under", .05), ("Wall_Sign_*", 1.8), ("Sign_Dept_*", .6), ("Downlights_*", .5), ("*Greek_Key", .5), ("*Blocks", .6),
                ("Vault_Rosettes", .6), ("Plant_*", .6))
 LIGHT_SIZE = 1024
