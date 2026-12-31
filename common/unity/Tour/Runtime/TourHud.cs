@@ -10,7 +10,7 @@ namespace ShowroomTour
     public class TourHud : MonoBehaviour
     {
         float span, frames, fps, frameMs;
-        GUIStyle style;
+        GUIStyle style, button;
         ProfilerRecorder drawCalls, setPasses, triangles;
 
         void OnEnable()
@@ -62,6 +62,10 @@ namespace ShowroomTour
             GUI.DrawTexture(new Rect(8, 8, size.x + pad * 2, size.y + pad * 2), Texture2D.whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(8 + pad, 8 + pad, size.x, size.y), s.ToString(), style);
+
+            if (button == null) button = new GUIStyle(GUI.skin.button) { fontSize = style.fontSize };
+            if (GUI.Button(new Rect(8, 16 + size.y + pad * 2, size.x + pad * 2, style.fontSize * 2.6f), "Floor mirror: " + (TourFloorMirror.On ? "ON" : "OFF"), button))
+                TourFloorMirror.On = !TourFloorMirror.On;
         }
     }
 }

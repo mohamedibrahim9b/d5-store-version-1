@@ -1,5 +1,6 @@
 // Light for the hall is baked in Blender and stored in _LightMap (second UV set).
 // The shader only reads it and adds one reflection sample: no live lights, no shadows, cheap on phones.
+// The floor can take a live mirror picture instead (_ShowroomMirror*, set by a script such as TourFloorMirror).
 Shader "Showroom/Baked Hall"
 {
     Properties
@@ -15,6 +16,9 @@ Shader "Showroom/Baked Hall"
         [NoScaleOffset] _LightMap ("Baked light (Blender)", 2D) = "white" {}
         [NoScaleOffset] _ReflectionCube ("Reflection (Blender)", Cube) = "black" {}
         _ReflectionMips ("Reflection blur levels", Float) = 6
+        _LocalLight ("Metal follows the baked light", Range(0,2)) = 0
+        _AverageLight ("Baked light around the reflection centre", Float) = 0.75
+        _Mirror ("Floor: may use the live mirror", Float) = 0
         _ProbePosition ("Reflection centre", Vector) = (0,2,0,0)
         _RoomMin ("Room box min", Vector) = (-6.3,0,-6.3,0)
         _RoomMax ("Room box max", Vector) = (6.3,4.5,6.3,0)
@@ -48,8 +52,15 @@ Shader "Showroom/Baked Hall"
             half _Roughness;
             half _Reflectance;
             half _ReflectionMips;
+            half _LocalLight;
+            half _AverageLight;
+            half _Mirror;
             half _Cull;
         CBUFFER_END
+
+        // The same for the whole scene. Strength stays 0 when no mirror script runs.
+        TEXTURE2D(_ShowroomMirrorPicture); SAMPLER(sampler_ShowroomMirrorPicture);
+        float4 _ShowroomMirror;             // strength, floor height, blur level
 
         struct Attributes
         {
@@ -68,6 +79,7 @@ Shader "Showroom/Baked Hall"
             float3 positionWS : TEXCOORD1;
             half3 normalWS : TEXCOORD2;
             half4 tangentWS : TEXCOORD3;
+            float4 screen : TEXCOORD4;
             UNITY_VERTEX_OUTPUT_STEREO
         };
 
@@ -78,6 +90,8 @@ Shader "Showroom/Baked Hall"
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
             o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
             o.positionCS = TransformWorldToHClip(o.positionWS);
+            float4 half_ = o.positionCS * 0.5;
+            o.screen = float4(half_.x + half_.w, half_.y * _ProjectionParams.x + half_.w, o.positionCS.zw);
             o.uv = float4(v.uv * _BaseMap_ST.xy + _BaseMap_ST.zw, v.lightUV);
             o.normalWS = (half3)TransformObjectToWorldNormal(v.normalOS);
             o.tangentWS = half4((half3)TransformObjectToWorldDir(v.tangentOS.xyz), v.tangentOS.w * GetOddNegativeScale());
@@ -137,6 +151,15 @@ Shader "Showroom/Baked Hall"
                 half4 env = SAMPLE_TEXTURECUBE_LOD(_ReflectionCube, sampler_ReflectionCube, dir, mip);
                 half envAlpha = max(_ReflectionCube_HDR.w * (env.a - 1.0) + 1.0, 0.0);
                 half3 reflection = env.rgb * (_ReflectionCube_HDR.x * PositivePow(envAlpha, _ReflectionCube_HDR.y));
+
+                if (_Mirror * _ShowroomMirror.x > 0 && abs(i.positionWS.y - _ShowroomMirror.y) < 0.03 && n.y > 0.9)
+                {
+                    half3 live = SAMPLE_TEXTURE2D_LOD(_ShowroomMirrorPicture, sampler_ShowroomMirrorPicture, i.screen.xy / i.screen.w, _ShowroomMirror.z).rgb;
+                    reflection = lerp(reflection, live, _ShowroomMirror.x);
+                }
+                // The cube is a picture from the middle of the hall: metal scales it by the light that really reaches this spot.
+                if (_LocalLight > 0)
+                    reflection *= pow(clamp(dot(baked, half3(0.3, 0.6, 0.1)) / _AverageLight, 0.15, 3.0), _LocalLight);
 
                 half keep = 0.96 * (1 - _Metallic);
                 half3 f0 = lerp(_Reflectance.xxx, albedo, _Metallic);

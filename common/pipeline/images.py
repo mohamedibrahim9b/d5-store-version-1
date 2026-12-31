@@ -70,7 +70,7 @@ def average_light(pano):
             for k, v in (("sky", seen((0, 0, 1))), ("equator", sides), ("ground", seen((0, 0, -1))))}
 
 
-def develop(x, stops=0.0):
+def develop(x, stops=0.0, contrast=0):
     """HDR picture -> 8-bit BGR with a light bloom and the ACES curve URP uses."""
     x = x * 2.0 ** stops
     bright = np.maximum(np.minimum(x, 20) - 1, 0)
@@ -79,5 +79,7 @@ def develop(x, stops=0.0):
     b = np.array([[1.60475, -.53108, -.07367], [-.10208, 1.10813, -.00605], [-.00327, -.07276, 1.07602]])
     v = x @ a.T
     y = np.clip(((v * (v + .0245786) - .000090537) / (v * (.983729 * v + .432951) + .238081)) @ b.T, 0, 1)
+    if contrast:
+        y = np.minimum(.18 * (y / .18) ** (1 + contrast / 100), 1)          # close to the Contrast slider of URP
     y = np.where(y <= .0031308, 12.92 * y, 1.055 * np.maximum(y, 1e-9) ** (1 / 2.4) - .055)
     return (y[..., ::-1] * 255 + .5).astype("u1")

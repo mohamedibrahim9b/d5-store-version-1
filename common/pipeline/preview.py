@@ -10,6 +10,8 @@ import numpy as np
 from . import bake, core, images, scene
 
 SIGN_GLOW = 1.6                             # same value as ShowroomHallSetup.cs
+UNITY_EXPOSURE, CONTRAST = -.2, 5           # same values as ShowroomHallSetup.cs
+LOCAL_LIGHT = 1.0                           # gold: how much its reflection follows the baked light, same as ShowroomHallSetup.cs
 # material: (albedo texture, colour, tile in metres, metallic, roughness, reflectance), same as ShowroomHallSetup.cs
 LOOK = {
     "Mat_Marble_Floor": ("T_Marble_Floor_Albedo", None, 3.2, 0, .08, .07),
@@ -47,7 +49,7 @@ def shoot(hall, views, folder, stops, size, prefix="", unity=False):
         raw.parent.mkdir(parents=True, exist_ok=True)
         scene.render(raw, size)
         path = folder / (prefix + n + ".jpg")
-        cv2.imwrite(str(path), images.develop(images.read_exr(raw), stops), [cv2.IMWRITE_JPEG_QUALITY, 93])
+        cv2.imwrite(str(path), images.develop(images.read_exr(raw), stops, CONTRAST if unity else 0), [cv2.IMWRITE_JPEG_QUALITY, 93])
         raw.unlink()
         print("picture:", path.relative_to(core.ROOT), flush=True)
 
@@ -181,7 +183,12 @@ def unity_shader(material, light, env, data, uv_names):
     fresnel = s.num("POWER", s.num("SUBTRACT", 1., s.num("MAXIMUM", nv, 0.)), 4.)
     spec = s.vec("ADD", s.vec("SCALE", f0, s.num("SUBTRACT", 1., fresnel)),
                  s.vec("SCALE", (min(1, 2 - rough - keep),) * 3, fresnel))
-    colour = s.vec("ADD", diffuse, s.vec("SCALE", s.vec("MULTIPLY", spec, pic.outputs[0]), 1 / (rough ** 4 + 1)))
+    shine = s.vec("SCALE", s.vec("MULTIPLY", spec, pic.outputs[0]), 1 / (rough ** 4 + 1))
+    if "Gold" in material.name:
+        average = 1.1 * sum(v * k for v, k in zip(data["equator"], (.3, .6, .1)))
+        near = s.num("DIVIDE", s.vec("DOT_PRODUCT", lm.outputs[0], (.3, .6, .1), True), average)
+        shine = s.vec("SCALE", shine, s.num("POWER", s.num("MINIMUM", s.num("MAXIMUM", near, .15), 3.), LOCAL_LIGHT))
+    colour = s.vec("ADD", diffuse, shine)
     if "Light_Panel" in material.name:
         colour = s.vec("ADD", colour, tuple(((v + .055) / 1.055) ** 2.4 * data["ledGlow"] * k for v, k in zip((.62, .56, .47), (1, 1, 1))))
     s.finish(colour)
@@ -255,4 +262,4 @@ def preview(hall, views=None, size=(1920, 1080), folder=None):
         add_sign(sign, anchor.matrix_world.translation.copy(), hall.folder / "signs", data.get("signSize", hall.SIGN_SIZE))
     c = s.cycles
     c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = 24, False, 0, 8
-    shoot(hall, views, folder or hall.folder / "previews", data["exposure"], size, unity=True)
+    shoot(hall, views, folder or hall.folder / "previews", data["exposure"] + UNITY_EXPOSURE, size, unity=True)

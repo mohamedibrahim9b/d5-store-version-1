@@ -84,6 +84,7 @@ public static class ShowroomTourSetup
 
             TourPlayer player = AddPlayer(rig.transform, Starts[hall]);
             AddControls(rig.transform, player);
+            rig.AddComponent<TourFloorMirror>().eye = player.eye;
             foreach (DoorDef d in Doors.Where(d => d.Hall == hall))
                 doors += AddDoor(rig.transform, model, d) ? 1 : 0;
             EditorSceneManager.MarkSceneDirty(scene);

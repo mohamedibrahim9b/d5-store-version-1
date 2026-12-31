@@ -18,6 +18,7 @@ public static class ShowroomHallSetup
 {
     const string HallShader = "Showroom/Baked Hall", SignShader = "Showroom/Sign", GlassShader = "Showroom/Glass";
     const float BloomThreshold = 1.0f, BloomIntensity = 0.20f;
+    const float UnityExposure = -0.2f, Contrast = 5f;                  // on top of the hall's own exposure; same values in preview.py
     const float SignBrightness = 1.6f;
     static readonly Vector2 SignSize = new Vector2(3.10f, 0.62f);      // metres, when the hall does not set its own
     static readonly Color WallTone = new Color(0.66f, 0.55f, 0.42f);
@@ -27,6 +28,7 @@ public static class ShowroomHallSetup
         public string Name, Albedo, Normal;
         public Color Color = Color.white, Emission = Color.black;
         public float Tile = 1f, Metallic, Roughness, Reflectance = 0.04f;
+        public float Bump = 0.6f, LocalLight;           // LocalLight: how much metal follows the baked light around it
         public bool Floor, TwoSided, Glass;
     }
 
@@ -37,8 +39,9 @@ public static class ShowroomHallSetup
         new MatDef { Name = "Mat_Marble_Dark", Albedo = "T_Marble_Dark_Albedo", Tile = 1.6f, Roughness = 0.08f, Reflectance = 0.07f, Floor = true },
         new MatDef { Name = "Mat_Marble_Wall", Albedo = "T_Marble_Wall_Albedo", Tile = 3.0f, Roughness = 0.24f },
         new MatDef { Name = "Mat_Marble_Light", Albedo = "T_Marble_Light_Albedo", Tile = 3.0f, Roughness = 0.20f },
-        new MatDef { Name = "Mat_Gold_Brass", Albedo = "T_Gold_Albedo", Normal = "T_Gold_Normal", Tile = 0.8f, Metallic = 0.95f, Roughness = 0.17f },
-        new MatDef { Name = "Mat_Gold_Antique", Color = new Color(0.619f, 0.485f, 0.298f), Metallic = 0.95f, Roughness = 0.30f },
+        new MatDef { Name = "Mat_Gold_Brass", Albedo = "T_Gold_Albedo", Normal = "T_Gold_Normal", Tile = 0.8f, Metallic = 0.95f, Roughness = 0.17f,
+                     Bump = 1.8f, LocalLight = 1f },
+        new MatDef { Name = "Mat_Gold_Antique", Color = new Color(0.619f, 0.485f, 0.298f), Metallic = 0.95f, Roughness = 0.30f, LocalLight = 1f },
         new MatDef { Name = "Mat_Sign_Panel", Color = new Color(0.290f, 0.204f, 0.149f), Roughness = 0.70f },   // matte warm brown #4A3426
         new MatDef { Name = "Mat_Ceiling_Plaster", Color = new Color(0.969f, 0.954f, 0.935f), Roughness = 0.85f },
         new MatDef { Name = "Mat_LED_Warm", Color = Color.black, Emission = new Color(1f, 0.90f, 0.74f), Roughness = 0.5f },
@@ -97,7 +100,7 @@ public static class ShowroomHallSetup
         urp.msaaSampleCount = 4;
         EditorUtility.SetDirty(urp);
 
-        Texture2D light = ImportTexture(lightPath, TextureImporterType.Default, false, TextureWrapMode.Clamp);
+        Texture2D light = ImportTexture(lightPath, TextureImporterType.Default, false, TextureWrapMode.Clamp, true);
         Cubemap cube = ImportCube(cubePath);
         if (cube == null) { Fail("The reflection file was not imported as a cubemap."); return; }
 
@@ -182,7 +185,7 @@ public static class ShowroomHallSetup
         m.SetTextureScale("_BaseMap", Vector2.one / d.Tile);
         m.SetColor("_BaseColor", d.Color);
         m.SetTexture("_BumpMap", d.Normal == null ? null : ImportNamed(d.Normal, TextureImporterType.NormalMap, false));
-        m.SetFloat("_BumpScale", d.Normal == null ? 0f : 0.6f);
+        m.SetFloat("_BumpScale", d.Normal == null ? 0f : d.Bump);
         m.SetFloat("_Metallic", d.Metallic);
         m.SetFloat("_Roughness", d.Roughness);
         m.SetFloat("_Reflectance", d.Reflectance);
@@ -190,6 +193,9 @@ public static class ShowroomHallSetup
         m.SetTexture("_LightMap", light);
         m.SetTexture("_ReflectionCube", cube);
         m.SetFloat("_ReflectionMips", 6f);
+        m.SetFloat("_LocalLight", d.LocalLight);
+        m.SetFloat("_AverageLight", 1.1f * (0.3f * data.equator[0] + 0.6f * data.equator[1] + 0.1f * data.equator[2]));
+        m.SetFloat("_Mirror", d.Floor ? 1f : 0f);
         m.SetVector("_ProbePosition", new Vector4(data.probe[0], data.probe[1], data.probe[2], 0f));
         m.SetVector("_RoomMin", new Vector4(data.roomMin[0], data.roomMin[1], data.roomMin[2], 0f));
         m.SetVector("_RoomMax", new Vector4(data.roomMax[0], data.roomMax[1], data.roomMax[2], 0f));
@@ -231,7 +237,7 @@ public static class ShowroomHallSetup
         return ImportTexture(path, type, srgb, TextureWrapMode.Repeat);
     }
 
-    static Texture2D ImportTexture(string path, TextureImporterType type, bool srgb, TextureWrapMode wrap)
+    static Texture2D ImportTexture(string path, TextureImporterType type, bool srgb, TextureWrapMode wrap, bool light = false)
     {
         var t = (TextureImporter)AssetImporter.GetAtPath(path);
         t.textureType = type;
@@ -241,6 +247,13 @@ public static class ShowroomHallSetup
         t.maxTextureSize = 2048;
         t.anisoLevel = wrap == TextureWrapMode.Repeat ? 4 : 1;
         t.npotScale = TextureImporterNPOTScale.None;
+        // On phones the automatic format is ASTC without HDR. It moves the strength of the light to the alpha channel,
+        // which the hall shader does not read, so every shadow is lost. RGB9E5 keeps the light and runs on every phone.
+        // Computers use it too, so the pictures taken there match the phone.
+        if (light)
+            foreach (string platform in new[] { "Android", "iPhone", "Standalone" })
+                t.SetPlatformTextureSettings(new TextureImporterPlatformSettings
+                    { name = platform, overridden = true, maxTextureSize = 2048, format = TextureImporterFormat.RGB9E5 });
         t.SaveAndReimport();
         return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
     }
@@ -299,7 +312,8 @@ public static class ShowroomHallSetup
         Bloom bloom = GetOverride<Bloom>(profile);
         bloom.threshold.Override(BloomThreshold);
         bloom.intensity.Override(BloomIntensity);
-        GetOverride<ColorAdjustments>(profile).postExposure.Override(data.exposure);
+        GetOverride<ColorAdjustments>(profile).postExposure.Override(data.exposure + UnityExposure);
+        GetOverride<ColorAdjustments>(profile).contrast.Override(Contrast);
         foreach (VolumeComponent c in profile.components) EditorUtility.SetDirty(c);
         EditorUtility.SetDirty(profile);
         var volume = NewChild(rig, "Global Volume").AddComponent<Volume>();
