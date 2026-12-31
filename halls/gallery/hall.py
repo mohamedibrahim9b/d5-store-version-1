@@ -22,17 +22,23 @@ def LIGHTS(rig):
 
 
 def FINISH(light, position, normal, mask, layout):
-    """The far vault is narrow, so its hidden light is packed closer and came out 60% brighter than the main vault.
-    Bring it down to the same level, and the middle of the gold band under it."""
+    """Calmer hidden light. At the foot of the vaults it was five times brighter than the ceiling and burned out to white.
+    The brighter a spot, the more it is dimmed, so the ceiling keeps its look; the far end is dimmed most."""
     x, y, z = abs(position[..., 0]), position[..., 1], position[..., 2]
 
     def ramp(v, a, b):
         t = ((v - a) / (b - a)).clip(0, 1)
         return t * t * (3 - 2 * t)
-    bay = ramp(-y, 9.12, 9.6) * (x < 2.12)
-    vault, trim = bay * (z > 6.0), bay * (z > 5.28) * (z <= 6.0) * (y > -13.95)
-    band = (y < -13.6) * (z > 4.50) * (z < 5.31) * (1 - ramp(x, 1.2, 2.9))
-    light *= (1 - .38 * vault - .15 * trim - .45 * band)[..., None]
+    vault, rear, landing = z > 6.0, ramp(-y, 3.5, 8.5), ramp(-y, 8.3, 9.1)
+    small = ramp(-y, 9.12, 9.6) * (x < 2.12) * vault                       # narrow: its light is packed closer
+    band = (y < -13.6) * (z > 4.50) * (z < 5.31) * (1 - ramp(x, 1.2, 2.9))  # middle of the gold band over the niche
+    light *= (1 - .38 * small - .55 * band)[..., None]
+    glow = (light.mean(-1) - .45).clip(0, None) * (z > 5.28) * (x < 4.4)
+    keep = 1 / (1 + (.6 + .4 * rear) * glow)
+    light *= keep[..., None]
+    light[..., 0] *= 1 + .08 * (1 - keep)                                   # less of the whiter strip leaves a warmer light
+    light[..., 2] *= 1 - .08 * (1 - keep)
+    light *= (1 - .12 * landing * ramp(z, 3.5, 4.5) - .12 * rear * (1 - landing) * vault)[..., None]
 
 
 ATLAS_SCALE = (("LED_*", .3), ("Floor_Under", .05), ("Wall_Sign_*", 1.8), ("Sign_Dept_*", .6), ("Downlights_*", .5), ("*Greek_Key", .5), ("*Blocks", .6),
