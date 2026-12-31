@@ -54,12 +54,12 @@ work/venv/bin/python showroom.py check
 ## 6. الـ APK (بس لو هتعمله)
 - اعمل مشروع من نفس الخطوات، وسطّب Android Build Support.
 - ماتعملش APK غير لما المستخدم يوافق على الصور.
-- من غير موافقة مكتوبة مالهاش لزوم.
+- الموافقة لازم تكون من المستخدم نفسه، مش من حد تاني.
 
 ## 7. الفحص قبل أي تسليم
 ```
 work/venv/bin/python showroom.py check
-bash tools/unity.sh flicker    # لازم FLICKER OK (محتاج Unity وmaps للمشروع)
+bash tools/unity.sh flicker    # لازم FLICKER OK (محتاج Unity ومشروع متجهز من الخطوة 5)
 ```
 
 ## حالة الاختبار
