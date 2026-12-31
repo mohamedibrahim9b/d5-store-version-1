@@ -48,7 +48,7 @@ namespace ShowroomTour
         void Update()
         {
             // a tall screen needs a wider vertical angle to show the same hall
-            eye.fieldOfView = eye.aspect >= 1f ? 60f : 76f;
+            eye.fieldOfView = 76f;                                     // the same angle in landscape and upright
             if (Locked) return;
             Vector2 move = stick != null ? stick.Value : Vector2.zero;
 #if ENABLE_LEGACY_INPUT_MANAGER
@@ -67,7 +67,7 @@ namespace ShowroomTour
         // Fingers: the visitor moves only while they move, and stands still the moment they do.
         public void Pinch(float metres)
         {
-            if (!Locked) pinch += metres;
+            if (!Locked) { pinch += metres; glide = 0f; }      // a zoom stops any wheel walk that is still going
         }
 
         public void Wheel(float metres)

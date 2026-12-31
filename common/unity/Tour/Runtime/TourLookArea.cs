@@ -15,6 +15,7 @@ namespace ShowroomTour
         readonly Dictionary<int, Vector2> fingers = new Dictionary<int, Vector2>();
         bool moving;                            // false until the first step of a drag
         bool pinched;                           // stays true until every finger is up, so a pinch never turns into a tap or a jump
+        float lastPinch = -10f;                 // when the fingers last zoomed
 
         public void OnPointerDown(PointerEventData e)
         {
@@ -28,7 +29,7 @@ namespace ShowroomTour
             if (!fingers.ContainsKey(e.pointerId)) return;
             float before = Spread();
             fingers[e.pointerId] = e.position;
-            if (fingers.Count == 2) player.Pinch((Spread() - before) / Mathf.Min(Screen.width, Screen.height) * PinchMetres);
+            if (fingers.Count == 2) { lastPinch = Time.unscaledTime; player.Pinch((Spread() - before) / Mathf.Min(Screen.width, Screen.height) * PinchMetres); }
             else if (!pinched)
             {
                 // A phone keeps the first bit of a drag to itself, in case it is a tap, and then hands it over in one piece: no jump
@@ -41,7 +42,13 @@ namespace ShowroomTour
 
         public void OnPointerClick(PointerEventData e) { if (!e.dragging && !pinched) player.Tap(e.position); }
 
-        public void OnScroll(PointerEventData e) { player.Wheel(Mathf.Clamp(e.scrollDelta.y, -1f, 1f) * WheelMetres); }
+        // A browser can turn the end of a two-finger zoom into wheel notches, and those walked the visitor back after the fingers were up.
+        // So a wheel notch is ignored while fingers are down and for a moment after the zoom.
+        public void OnScroll(PointerEventData e)
+        {
+            if (fingers.Count > 0 || pinched || Time.unscaledTime - lastPinch < 1f) return;
+            player.Wheel(Mathf.Clamp(e.scrollDelta.y, -1f, 1f) * WheelMetres);
+        }
 
         void OnDisable() { fingers.Clear(); }
 
