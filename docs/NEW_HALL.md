@@ -65,3 +65,4 @@ python showroom.py preview garden           # صور من ملفات Unity نف�
 python showroom.py package garden           # ZIP في dist/
 python showroom.py check
 ```
+قبل أي APK امشي على الفحص اللي في `docs/PHONE_LOOK.md`.
