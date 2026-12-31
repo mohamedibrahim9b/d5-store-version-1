@@ -11,18 +11,18 @@ from . import bake, core, images, scene
 
 SIGN_GLOW = 1.6                             # same value as ShowroomHallSetup.cs
 UNITY_EXPOSURE, CONTRAST = -.2, 5           # same values as ShowroomHallSetup.cs
-LOCAL_LIGHT = 1.0                           # gold: how much its reflection follows the baked light, same as ShowroomHallSetup.cs
-# material: (albedo texture, colour, tile in metres, metallic, roughness, reflectance), same as ShowroomHallSetup.cs
+LOCAL_LIGHT, POLISH = .7, .5                # gold: how much its reflection follows the baked light and the brushed look, same as ShowroomHallSetup.cs
+# material: (albedo texture, colour (with a texture: tint), tile in metres, metallic, roughness, reflectance), same as ShowroomHallSetup.cs
 LOOK = {
     "Mat_Marble_Floor": ("T_Marble_Floor_Albedo", None, 3.2, 0, .08, .07),
     "Mat_Marble_Dark": ("T_Marble_Dark_Albedo", None, 1.6, 0, .08, .07),
     "Mat_Marble_Wall": ("T_Marble_Wall_Albedo", None, 3.0, 0, .24, .04),
     "Mat_Marble_Light": ("T_Marble_Light_Albedo", None, 3.0, 0, .20, .04),
-    "Mat_Gold_Brass": ("T_Gold_Albedo", None, .8, .95, .17, .04),
+    "Mat_Gold_Brass": ("T_Gold_Polish_Albedo", (1, .977, .884), .8, .95, .17, .04),
     "Mat_Gold_Antique": (None, (.34, .20, .072), 1, .95, .30, .04),
     "Mat_Sign_Panel": (None, (.069, .034, .019), 1, 0, .70, .04),
     "Mat_Ceiling_Plaster": (None, (.93, .90, .86), 1, 0, .85, .04),
-    "Mat_Plants": ("T_Plants_Albedo", None, 1, 0, .55, .04),
+    "Mat_Plants": ("T_Plants_Albedo", (1.142,) * 3, 1, 0, .55, .04),
     "Mat_Cream_Lacquer": (None, (.88, .835, .76), 1, 0, .22, .04),
     "Mat_Fabric_Cream": (None, (.74, .66, .55), 1, 0, .85, .04),
     "Mat_Mirror": (None, (.90, .90, .88), 1, 1, .04, .04),
@@ -37,6 +37,10 @@ LOOK = {
 }
 
 
+def linear(colour):
+    return ((np.array(colour) + .055) / 1.055) ** 2.4
+
+
 def shoot(hall, views, folder, stops, size, prefix="", unity=False):
     folder.mkdir(parents=True, exist_ok=True)
     names = views or list(hall.VIEWS)
@@ -49,7 +53,7 @@ def shoot(hall, views, folder, stops, size, prefix="", unity=False):
         raw.parent.mkdir(parents=True, exist_ok=True)
         scene.render(raw, size)
         path = folder / (prefix + n + ".jpg")
-        cv2.imwrite(str(path), images.develop(images.read_exr(raw), stops, CONTRAST if unity else 0), [cv2.IMWRITE_JPEG_QUALITY, 93])
+        cv2.imwrite(str(path), images.develop(images.read_exr(raw) * (linear(hall.UNITY_FILTER) if unity else 1), stops, CONTRAST if unity else 0), [cv2.IMWRITE_JPEG_QUALITY, 93])
         raw.unlink()
         print("picture:", path.relative_to(core.ROOT), flush=True)
 
@@ -144,7 +148,8 @@ def unity_shader(material, light, env, data, uv_names):
         tex.image = bpy.data.images.load(str(core.COMMON / "textures" / (texture + ".png")), check_existing=True)
         s.put(uv.outputs[0], scale.inputs[0])
         s.put(scale.outputs[0], tex.inputs[0])
-        albedo = tex.outputs[0]
+        tex.image.alpha_mode = "CHANNEL_PACKED"
+        albedo = s.vec("MULTIPLY", tex.outputs[0], colour) if colour else tex.outputs[0]
     else:
         rgb = s.node("RGB")
         rgb.outputs[0].default_value = (*colour, 1)
@@ -171,6 +176,13 @@ def unity_shader(material, light, env, data, uv_names):
         root = s.num("SQRT", s.num("MAXIMUM", s.num("SUBTRACT", s.num("MULTIPLY", qb, qb), s.num("MULTIPLY", qa, qc))))
         t = s.num("MINIMUM", s.num("DIVIDE", s.num("SUBTRACT", root, qb), s.num("MAXIMUM", qa, 1e-6)),
                   s.num("DIVIDE", data["roundCeiling"], s.num("MAXIMUM", s.split(ray)[2], 1e-4)))
+    wide, long, low = data.get("lowCeiling", (0, 0, 0))
+    if low:                                         # a ray that misses the opening of the lower ceiling stops there
+        up = s.num("DIVIDE", s.num("SUBTRACT", low, s.split(at)[2]), s.num("MAXIMUM", s.split(ray)[2], 1e-4))
+        place = s.split(s.vec("ABSOLUTE", s.vec("ADD", at, s.vec("SCALE", ray, up))))
+        out = s.num("MAXIMUM", s.num("GREATER_THAN", place[0], wide), s.num("GREATER_THAN", place[1], long))
+        stops = s.num("MULTIPLY", s.num("MULTIPLY", out, s.num("GREATER_THAN", up, 0.)), s.num("GREATER_THAN", s.split(ray)[2], 1e-4))
+        t = s.num("MINIMUM", t, s.num("ADD", up, s.num("MULTIPLY", s.num("SUBTRACT", 1., stops), 1e4)))
     d = s.vec("SUBTRACT", s.vec("ADD", at, s.vec("SCALE", ray, t)), blender(data["probe"]))
     # Blender reads equirectangular pictures with the centre along +X, ours look along +Y
     x, y, z = s.split(d)[:3]
@@ -180,7 +192,7 @@ def unity_shader(material, light, env, data, uv_names):
     s.put(z, turned.inputs[2])
     s.put(turned.outputs[0], pic.inputs[0])
     f0 = s.vec("ADD", s.vec("SCALE", albedo, metal), (reflectance * (1 - metal),) * 3)
-    fresnel = s.num("POWER", s.num("SUBTRACT", 1., s.num("MAXIMUM", nv, 0.)), 4.)
+    fresnel = s.num("POWER", s.num("SUBTRACT", 1., s.num("MAXIMUM", nv, 0.)), 5.)
     spec = s.vec("ADD", s.vec("SCALE", f0, s.num("SUBTRACT", 1., fresnel)),
                  s.vec("SCALE", (min(1, 2 - rough - keep),) * 3, fresnel))
     shine = s.vec("SCALE", s.vec("MULTIPLY", spec, pic.outputs[0]), 1 / (rough ** 4 + 1))
@@ -188,7 +200,10 @@ def unity_shader(material, light, env, data, uv_names):
         average = 1.1 * sum(v * k for v, k in zip(data["equator"], (.3, .6, .1)))
         near = s.num("DIVIDE", s.vec("DOT_PRODUCT", lm.outputs[0], (.3, .6, .1), True), average)
         shine = s.vec("SCALE", shine, s.num("POWER", s.num("MINIMUM", s.num("MAXIMUM", near, .15), 3.), LOCAL_LIGHT))
-    colour = s.vec("ADD", diffuse, shine)
+        if texture:
+            shine = s.vec("SCALE", shine, s.num("ADD", 1 - .5 * POLISH, s.num("MULTIPLY", tex.outputs[1], POLISH)))
+    ones = (1., 1., 1.)
+    colour = s.vec("ADD", s.vec("MULTIPLY", diffuse, s.vec("SUBTRACT", ones, spec)), shine)      # mirrored light does not reach the colour below
     if "Light_Panel" in material.name:
         colour = s.vec("ADD", colour, tuple(((v + .055) / 1.055) ** 2.4 * data["ledGlow"] * k for v, k in zip((.62, .56, .47), (1, 1, 1))))
     s.finish(colour)

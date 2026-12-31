@@ -1,6 +1,6 @@
 """Settings of the Kids Hall. Every option is explained in common/pipeline/core.py (DEFAULTS)."""
 ID, TITLE = "KidsHall", "Kids Hall"
-ROOM_MIN, ROOM_MAX = (-5.46, -5.46, 0), (5.46, 5.46, 5.7)
+ROOM_MIN, ROOM_MAX = (-5.46, -5.46, 0), (5.46, 5.46, 4.1)   # top = height of the soft lamps, so their reflections sit right
 PROBE = (0, 0, 2.0)
 EYES = [(x, y, z) for x, y in ((0, 0), (3.2, 0), (-3.2, 0), (0, 3.2), (0, -3.2), (1.4, 1.4), (-1.4, -1.4), (3.8, 1.1), (-3.8, -1.1), (1.1, -3.8))
         for z in (1.0, 1.8)]

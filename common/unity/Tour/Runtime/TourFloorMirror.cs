@@ -1,6 +1,6 @@
 // Live reflection of the hall in the polished floor.
-// A second camera draws the hall upside down into a small picture, and the floor shader (Showroom/Baked Hall) shows it.
-// It costs about one more drawing of the hall, so it can be switched off: TourFloorMirror.On = false.
+// A second camera draws a light copy of the hall upside down into a small picture, and the floor shader (Showroom/Baked Hall)
+// shows it. The copy is one draw call, see ShowroomMirrorProxy.cs. Switch it off with TourFloorMirror.On = false.
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -12,10 +12,14 @@ namespace ShowroomTour
     {
         public static bool On = true;
 
+        public const int Layer = 4;                             // built-in "Water" layer: the copy is seen by the mirror only
+
         public Camera eye;
+        public Renderer copy;                                   // stays off in the editor, it lies exactly on the real hall
+        [ColorUsage(false, true)] public Color backdrop = Color.black;      // linear, shows through gaps in the copy
         public float floorHeight = 0f;
-        [Range(0.25f, 1f)] public float size = 0.5f;            // picture size compared with the screen
-        [Range(0f, 4f)] public float blur = 1f;                 // polished stone is never a perfect mirror
+        [Range(0.25f, 1f)] public float size = 0.4f;            // picture size compared with the screen
+        [Range(0f, 12f)] public float blur = 3f;                // 0 = perfect mirror. Things far above the floor blur more, as on real stone
         const int LongestSide = 1100;
 
         static readonly int Picture = Shader.PropertyToID("_ShowroomMirrorPicture"), Settings = Shader.PropertyToID("_ShowroomMirror");
@@ -30,8 +34,10 @@ namespace ShowroomTour
             mirror.enabled = false;
             mirror.depth = eye.depth - 1f;                      // drawn just before the visitor's camera
             mirror.clearFlags = CameraClearFlags.SolidColor;
-            mirror.backgroundColor = Color.black;
-            mirror.cullingMask = eye.cullingMask & ~(1 << 5);   // no UI
+            mirror.backgroundColor = backdrop.gamma;
+            mirror.cullingMask = 1 << Layer;
+            eye.cullingMask &= ~(1 << Layer);
+            copy.enabled = true;
             mirror.nearClipPlane = eye.nearClipPlane;
             mirror.farClipPlane = eye.farClipPlane;
             mirror.useOcclusionCulling = false;
@@ -64,8 +70,7 @@ namespace ShowroomTour
         {
             bool draw = On && eye != null && eye.transform.position.y > floorHeight;
             mirror.enabled = draw;
-            Shader.SetGlobalVector(Settings, draw ? new Vector4(1f, floorHeight, blur, 0f) : Vector4.zero);
-            if (!draw) return;
+            if (!draw) { Shader.SetGlobalVector(Settings, Vector4.zero); return; }
 
             float k = Mathf.Min(size, LongestSide / (float)Mathf.Max(eye.pixelWidth, eye.pixelHeight));
             int w = Mathf.Max(16, Mathf.RoundToInt(eye.pixelWidth * k)), h = Mathf.Max(16, Mathf.RoundToInt(eye.pixelHeight * k));
@@ -73,11 +78,15 @@ namespace ShowroomTour
             {
                 mirror.targetTexture = null;
                 if (picture != null) { picture.Release(); Destroy(picture); }
-                picture = new RenderTexture(w, h, 24, RenderTextureFormat.DefaultHDR)
-                    { name = "Floor Mirror", antiAliasing = 2, useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
+                picture = new RenderTexture(w, h, 24, RenderTextureFormat.DefaultHDR)      // 16 bits lose light strips 2 mm off a wall
+                    { name = "Floor Mirror", useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
                 mirror.targetTexture = picture;
                 Shader.SetGlobalTexture(Picture, picture);
             }
+
+            // blur in picture pixels for a ray that is spread by an angle of 1
+            float spread = blur * h / (2f * Mathf.Tan(eye.fieldOfView * Mathf.Deg2Rad / 2f));
+            Shader.SetGlobalVector(Settings, new Vector4(1f, floorHeight, spread, 0f));
 
             Vector3 at = eye.transform.position;
             mirror.transform.position = new Vector3(at.x, 2f * floorHeight - at.y, at.z);      // the shaders read the view point from here

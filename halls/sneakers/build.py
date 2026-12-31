@@ -1,7 +1,7 @@
 """Sneakers Hall: a running-track shaped room, 9.8 x 16 m, calm cream and gold with navy as the only colour.
 
-The theme stays quiet: a few sole prints lead to the podium and one stitched seam runs round the upper wall. The ceiling
-is a plain two-step cove. All displays are built into the walls.
+The theme stays quiet: one stitched seam runs round the upper wall. The floor is plain marble and the ceiling a plain
+two-step cove. All displays are built into the walls.
 """
 import sys
 from pathlib import Path
@@ -71,11 +71,6 @@ def build_floor(col):
         floor_ring(b, rng, inside(d0), inside(d1), mat, every=2)
     floor_inside(b, rng, inside(FIELD), 1.4)
     b.build(col)
-    b = Builder("Floor_Prints", pad=.03)                                  # a few shoe prints lead to the podium
-    for i, y in enumerate((2.0, 1.1, .2, -.7, -1.6, -2.5, -3.4, -4.3)):
-        left = i % 2 == 1
-        sole_print(b, Flat((.20 if left else -.20, y, 0), -X, -Y, Z), .62, NAVY, left)
-    b.build(col)
 
 
 # ------------------------------------------------------------------ WALLS
@@ -132,12 +127,17 @@ def solid(b, u0, u1, z1=Z_HEAD):
 
 
 def fin(b, led, u, w=.20):
-    """Upright between two bays with a slim light line, like the side stripe of a shoe."""
+    """Upright between two bays with a slim light line, like the side stripe of a shoe. led=None: no light line."""
     post(b, P, u, w, 0, DEEP + .04, .10, Z_HEAD, CREAM)
     post(b, P, u, w + .02, 0, DEEP + .055, 0, .10, GOLD)
     for s in (-1, 1):
         post(b, P, u + s * (w / 2 - .008), .016, DEEP + .038, DEEP + .050, .10, Z_HEAD, GOLD)
-    f = frame_at(P, u, DEEP + .042)
+    if not led:
+        return
+    p = piece(P, u - w / 2, u + w / 2)                                    # the upright is flat, also where the wall is curved
+    t = Vector((p[-1][0] - p[0][0], p[-1][1] - p[0][1], 0)).normalized()
+    n = Vector((t.y, -t.x, 0))
+    f = Flat(Vector(((p[0][0] + p[-1][0]) / 2, (p[0][1] + p[-1][1]) / 2, 0)) + n * (DEEP + .042), t, Z, n)
     quad(led, [f.p(-.012, .30), f.p(.012, .30), f.p(.012, Z_HEAD - .20), f.p(-.012, Z_HEAD - .20)], LED, f.n)
 
 
@@ -255,8 +255,9 @@ def build_displays(col):
     solid(b, ENTRY_R[1] + h, ENTRY_R[2] - h)
     solid(b, ENTRY_L[0] + h, ENTRY_L[1] - h)
     b.build(col)
+    plain = FEATURE[0], FEATURE[5], RIGHT[0], LEFT[3], ENTRY_R[0], ENTRY_L[2]      # next to a plain wall or the door
     for u in FEATURE[:1] + FEATURE[2:4] + FEATURE[5:] + RIGHT + LEFT + ENTRY_R + ENTRY_L:
-        fin(fins, led, u)
+        fin(fins, None if u in plain else led, u)
     fins.build(col)
     led.build(col)
 

@@ -44,8 +44,11 @@ def denoise(colour):
     return out
 
 
-def surface_average(points, normals, values, weight, queries, reach, sigma, neighbours):
-    """Mean of the real neighbours in the hall (same flat surface), across lightmap islands."""
+def surface_average(points, normals, values, weight, level, queries, reach, sigma, neighbours):
+    """Mean of the real neighbours in the hall (same flat surface), across lightmap islands.
+
+    level = brightness of every point. Neighbours far below the bright ones are half buried in another part: left out,
+    they would smear dark over the visible surface."""
     tree, out = cKDTree(points), np.empty((len(queries), 3), "f")
     total = np.empty(len(queries), "f")
     for i in range(0, len(queries), 40000):
@@ -57,6 +60,11 @@ def surface_average(points, normals, values, weight, queries, reach, sigma, neig
         facing = (normals[k] * q[:, None, 3:]).sum(-1)
         w = np.where(ok & (plane < SAME_PLANE) & (facing > SAME_FACING),
                      np.exp(-(np.where(ok, d, 0) / sigma) ** 2) * weight[k], 0)
+        shine = level[k]
+        count = (w > 0).sum(1)
+        place = np.minimum(neighbours - np.ceil(count * .25).astype(int), neighbours - 1)
+        bright = np.take_along_axis(np.sort(np.where(w > 0, shine, -1), 1), place[:, None], 1)      # upper quarter
+        w = np.where(shine > np.minimum(.4 * bright, .3), w, 0)           # .3: a steep fall next to a light strip is real
         total[i:i + 40000] = w.sum(1)
         out[i:i + 40000] = (values[k] * w[..., None]).sum(1) / np.maximum(w.sum(1), 1e-9)[:, None]
     return out, total
@@ -77,7 +85,7 @@ def clean(raw, position, normal, reach=1.0):
     at = np.nonzero(mask)
     p, n, v = position[..., :3][at], n[at], c[at]
     queries = np.concatenate([p, n], 1)
-    near, total = surface_average(p, n, v, np.ones(len(p), "f"), queries, .07 * reach, .035 * reach, 64)
+    near, total = surface_average(p, n, v, np.ones(len(p), "f"), v.mean(-1), queries, .07 * reach, .035 * reach, 64)
     average = c.copy()
     average[at] = np.where(total[:, None] > 1e-6, near, v)
     smooth = denoise(smooth_fill(c, w))
@@ -95,7 +103,7 @@ def clean(raw, position, normal, reach=1.0):
     lit = np.clip((b.mean(-1) - .15) / .15, 0, 1)      # half-buried texels are too dark to trust
     pick = np.random.default_rng(0).random(len(p)) < .2
     low = np.nonzero((t < .999) | (b.mean(-1) < .3))[0]
-    far, total = surface_average(p[pick], n[pick], np.log(b[pick] + 1e-3), ((.25 + t) * lit)[pick],
+    far, total = surface_average(p[pick], n[pick], np.log(b[pick] + 1e-3), ((.25 + t) * lit)[pick], b.mean(-1)[pick],
                                  queries[low], .17 * reach, .075 * reach, 256)
     far = np.where(total[:, None] > 1e-4, np.exp(far) - 1e-3, b[low])
     k = (t * lit)[low][:, None]
@@ -104,12 +112,33 @@ def clean(raw, position, normal, reach=1.0):
     return out, mask
 
 
+def behind_lamps(hall, position, normal, raw):
+    """Texels right behind a glowing part, and the part itself (it glows in Unity and needs no light map). Nobody sees
+    their light, but it is very bright: smoothing would spread it over the visible surface as a halo round every lamp."""
+    import bpy
+    from mathutils.bvhtree import BVHTree
+    scene.open_blend(hall.bake / "joined.blend")
+    o = bpy.data.objects["Hall"]
+    glow = [p.vertices[:] for p in o.data.polygons if "LED" in o.data.materials[p.material_index].name]
+    hidden = np.zeros(raw.shape[:2], "u1")
+    if glow:
+        tree = BVHTree.FromPolygons([o.matrix_world @ v.co for v in o.data.vertices], glow)
+        ys, xs = np.nonzero((raw[..., 3] > .5) & (raw[..., :3].mean(-1) > .3))
+        n = normal[ys, xs, :3] * 2 - 1
+        n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
+        start = position[ys, xs, :3] - n * .0005
+        hit = [tree.ray_cast(a, b, .02)[0] is not None for a, b in zip(start.tolist(), n.tolist())]
+        hidden[ys[hit], xs[hit]] = 1
+    return cv2.dilate(hidden, np.ones((3, 3))) > 0     # one more: texels that are half covered
+
+
 def run(hall):
     d = hall.bake
     layout = core.read_json(core.need(d / "layout.json", "bake " + hall.name))["objects"]
     raw = {g: np.load(core.need(d / ("raw_%s.npy" % g), "bake " + hall.name)) for g in hall.GROUPS}
     position, normal = np.load(d / "position.npy"), np.load(d / "normal.npy")
-    cover, done = next(iter(raw.values()))[..., 3:], {}
+    cover, done = next(iter(raw.values()))[..., 3:].copy(), {}
+    cover[behind_lamps(hall, position, normal, np.concatenate([sum(a[..., :3] for a in raw.values()), cover], -1))] = 0
     for i, name in enumerate(("lightmap", "probe")):
         weights = tuple(w[i] for w in hall.GROUPS.values())
         if weights not in done:

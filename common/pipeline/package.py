@@ -5,7 +5,7 @@ import zipfile
 from . import core
 
 TEXTURES = ("T_Marble_Floor_Albedo", "T_Marble_Dark_Albedo", "T_Marble_Wall_Albedo", "T_Marble_Light_Albedo",
-            "T_Plants_Albedo", "T_Gold_Albedo", "T_Gold_Normal")
+            "T_Plants_Albedo", "T_Gold_Polish_Albedo", "T_Gold_Normal")
 
 
 def fill(template, hall, data):

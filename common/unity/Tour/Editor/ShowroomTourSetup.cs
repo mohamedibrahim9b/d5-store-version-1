@@ -84,7 +84,7 @@ public static class ShowroomTourSetup
 
             TourPlayer player = AddPlayer(rig.transform, Starts[hall]);
             AddControls(rig.transform, player);
-            rig.AddComponent<TourFloorMirror>().eye = player.eye;
+            AddFloorMirror(rig.transform, model, player.eye, hall, home + "/Generated/" + hall);
             foreach (DoorDef d in Doors.Where(d => d.Hall == hall))
                 doors += AddDoor(rig.transform, model, d) ? 1 : 0;
             EditorSceneManager.MarkSceneDirty(scene);
@@ -177,6 +177,22 @@ public static class ShowroomTourSetup
         var stick = ring.gameObject.AddComponent<TourStick>();
         stick.knob = knob;
         player.stick = stick;
+    }
+
+    [System.Serializable] class MirrorData { public LampData[] lamps; }
+    [System.Serializable] class LampData { public float[] at, glow; public float size; public bool round; }
+
+    static void AddFloorMirror(Transform rig, GameObject model, Camera eye, string hall, string files)
+    {
+        string path = AssetDatabase.FindAssets(hall + "_Data").Select(AssetDatabase.GUIDToAssetPath).First(p => p.EndsWith("/" + hall + "_Data.json"));
+        LampData[] lamps = JsonUtility.FromJson<MirrorData>(File.ReadAllText(path)).lamps ?? new LampData[0];
+        var mirror = rig.gameObject.AddComponent<TourFloorMirror>();
+        mirror.eye = eye;
+        mirror.copy = ShowroomMirrorProxy.Build(model, rig, files + "_Mirror.asset", files + "_Mirror.mat", lamps.Select(l => new ShowroomMirrorProxy.Lamp
+        {
+            at = new Vector3(l.at[0], l.at[1], l.at[2]), size = l.size, round = l.round, glow = new Color(l.glow[0], l.glow[1], l.glow[2])
+        }), mirror.floorHeight, TourFloorMirror.Layer, out mirror.backdrop);
+        mirror.copy.enabled = false;
     }
 
     // ---------------------------------------------------------------- Doors

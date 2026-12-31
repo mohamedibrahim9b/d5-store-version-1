@@ -200,7 +200,7 @@ def build_walls(col):
         f = Leaf(name)
         for i in (-1, 0, 1):
             c = nearest(WALL, *tuple(f.p(i * (BAY + GAP), 0))[:2])
-            spans.append((c - BAY / 2 + .03, c + BAY / 2 - .03))
+            spans.append((c - BAY / 2 - .005, c + BAY / 2 + .005))           # more overlap bakes a dark smear next to the display
     side = FLAT - DEEP * math.tan(math.radians(CUT / 2)) - .005             # ends before the corner folds; hidden by the door wall
     spans.append((door - side, door + side))
     spans.sort()
@@ -389,7 +389,7 @@ def build_door(col):
     b.smooth_group()
     sheet(b, [[f.p(x, z, d) for x, z in path] for d in (0, deep)], CREAM, f.x)
     fill(b, [f.p(x, z, deep) for x, z in path], f_colour, f.n)
-    quad(b, [f.p(-w, 0, .20), f.p(w, 0, .20), f.p(w, 0, deep), f.p(-w, 0, deep)], MARBLE_D, Z)
+    quad(b, [f.p(x, .003, d) for x, d in ((-w, .20), (w, .20), (w, deep), (-w, deep))], MARBLE_D, Z)   # just above the floor, which runs under it
     b.smooth_group()
     b.sweep_facet(f, path, [(0, 0), (0, .03), (.05, .05), (.10, .05), (.13, .02), (.13, 0)], GOLD)
     box_on(b, f, -.010, .010, 0, spring + rise, deep, deep + .012, GOLD)

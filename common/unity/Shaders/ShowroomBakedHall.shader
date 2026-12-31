@@ -19,10 +19,12 @@ Shader "Showroom/Baked Hall"
         _LocalLight ("Metal follows the baked light", Range(0,2)) = 0
         _AverageLight ("Baked light around the reflection centre", Float) = 0.75
         _Mirror ("Floor: may use the live mirror", Float) = 0
+        _Polish ("Brushed look, from the alpha of the albedo", Range(0,2)) = 0
         _ProbePosition ("Reflection centre", Vector) = (0,2,0,0)
         _RoomMin ("Room box min", Vector) = (-6.3,0,-6.3,0)
         _RoomMax ("Room box max", Vector) = (6.3,4.5,6.3,0)
         _RoundRoom ("Round room: radius, ceiling height", Vector) = (0,3.75,0,0)
+        _LowCeiling ("Opening half width X, half length Z, height of the ceiling around it", Vector) = (0,0,0,0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
     SubShader
@@ -46,6 +48,7 @@ Shader "Showroom/Baked Hall"
             float4 _RoomMin;
             float4 _RoomMax;
             float4 _RoundRoom;
+            float4 _LowCeiling;
             half4 _ReflectionCube_HDR;
             half _BumpScale;
             half _Metallic;
@@ -55,12 +58,13 @@ Shader "Showroom/Baked Hall"
             half _LocalLight;
             half _AverageLight;
             half _Mirror;
+            half _Polish;
             half _Cull;
         CBUFFER_END
 
         // The same for the whole scene. Strength stays 0 when no mirror script runs.
         TEXTURE2D(_ShowroomMirrorPicture); SAMPLER(sampler_ShowroomMirrorPicture);
-        float4 _ShowroomMirror;             // strength, floor height, blur level
+        float4 _ShowroomMirror;             // strength, floor height, blur (picture pixels per unit of spread)
 
         struct Attributes
         {
@@ -127,12 +131,21 @@ Shader "Showroom/Baked Hall"
                     float3 hit = max((_RoomMax.xyz - positionWS) / safe, (_RoomMin.xyz - positionWS) / safe);
                     t = min(min(hit.x, hit.y), hit.z);
                 }
+                // A lower ceiling around the raised middle: a ray that misses the opening stops there.
+                if (_LowCeiling.z > positionWS.y && r.y > 1e-4)
+                {
+                    float s = (_LowCeiling.z - positionWS.y) / r.y;
+                    float2 past = abs(positionWS.xz + r.xz * s) - _LowCeiling.xy;
+                    t = lerp(t, min(t, s), smoothstep(-0.8, 0.8, max(past.x, past.y)));             // soft, a hard edge would show in brushed metal
+                }
                 return positionWS + r * t - _ProbePosition.xyz;
             }
 
             half4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
-                half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy).rgb * _BaseColor.rgb;
+                half4 surface = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy);
+                half3 albedo = surface.rgb * _BaseColor.rgb;
+                half polish = (surface.a - 0.5) * _Polish;          // better polished patches reflect more
                 half3 baked = SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, i.uv.zw).rgb;
 
                 half3 n = normalize(i.normalWS);
@@ -154,21 +167,29 @@ Shader "Showroom/Baked Hall"
 
                 if (_Mirror * _ShowroomMirror.x > 0 && abs(i.positionWS.y - _ShowroomMirror.y) < 0.03 && n.y > 0.9)
                 {
-                    half3 live = SAMPLE_TEXTURE2D_LOD(_ShowroomMirrorPicture, sampler_ShowroomMirrorPicture, i.screen.xy / i.screen.w, _ShowroomMirror.z).rgb;
+                    // the longer the way from the floor to the mirrored thing, the softer it is
+                    float way = distance(dir + _ProbePosition.xyz, i.positionWS), near = distance(_WorldSpaceCameraPos, i.positionWS);
+                    float rough = _Roughness * _Roughness + 0.05 * _BumpScale;            // small bumps spread it further
+                    float pixels = _ShowroomMirror.z * rough * way / (way + near);
+                    half3 live = SAMPLE_TEXTURE2D_LOD(_ShowroomMirrorPicture, sampler_ShowroomMirrorPicture, i.screen.xy / i.screen.w, log2(max(pixels, 1))).rgb;
                     reflection = lerp(reflection, live, _ShowroomMirror.x);
                 }
                 // The cube is a picture from the middle of the hall: metal scales it by the light that really reaches this spot.
-                if (_LocalLight > 0)
+                else if (_LocalLight > 0)
                     reflection *= pow(clamp(dot(baked, half3(0.3, 0.6, 0.1)) / _AverageLight, 0.15, 3.0), _LocalLight);
+
+                reflection *= max(1 + polish, 0);
 
                 half keep = 0.96 * (1 - _Metallic);
                 half3 f0 = lerp(_Reflectance.xxx, albedo, _Metallic);
                 half grazing = saturate(2 - _Roughness - keep);
-                half fresnel = Pow4(1 - nv);
+                half fresnel = Pow4(1 - nv) * (1 - nv);
                 half r2 = _Roughness * _Roughness;
-                half3 specular = lerp(f0, grazing.xxx, fresnel) * reflection / (r2 * r2 + 1);
+                half3 mirrored = lerp(f0, grazing.xxx, fresnel);
+                half3 specular = mirrored * reflection / (r2 * r2 + 1);
 
-                return half4(albedo * baked * keep + specular + _EmissionColor.rgb, 1);
+                // light that is mirrored away no longer reaches the colour below
+                return half4(albedo * baked * keep * (1 - mirrored) + specular + _EmissionColor.rgb, 1);
             }
             ENDHLSL
         }

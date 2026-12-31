@@ -37,6 +37,27 @@ def pano_to_cube(pano, size=512):
     return np.concatenate(faces, 1)
 
 
+def cube_directions(n):
+    """Blender direction of every pixel of the six faces side by side (n, 6n, 3)."""
+    u, v = np.meshgrid((np.arange(n) + .5) / n * 2 - 1, (np.arange(n) + .5) / n * 2 - 1)
+    o = np.ones_like(u)
+    faces = ((o, -v, -u), (-o, -v, u), (u, o, v), (u, -o, -v), (u, -v, o), (-u, -v, -o))
+    return np.concatenate([np.stack([-x, -z, y], -1) for x, y, z in faces], 1)
+
+
+def add_lamps(strip, lamps, eye):
+    """Soft lamps have no body in the baked hall, but polished gold and stone show their glow.
+
+    lamps: [(centre, width, round, radiance rgb)], all facing down."""
+    d, out = cube_directions(strip.shape[0]), strip.copy()
+    for (x, y, z), width, is_round, glow in lamps:
+        t = (z - eye[2]) / np.maximum(d[..., 2], 1e-6)
+        a, b = eye[0] + d[..., 0] * t - x, eye[1] + d[..., 1] * t - y
+        inside = (np.hypot(a, b) if is_round else np.maximum(abs(a), abs(b))) < width / 2
+        out = np.where((inside & (d[..., 2] > 0))[..., None], np.maximum(out, np.array(glow, "f")), out)
+    return out.astype("f")
+
+
 def sample_cube(strip, d):
     """Colour of the cube map in the Blender directions d (..., 3)."""
     n = strip.shape[0]

@@ -14,6 +14,7 @@ DEFAULTS = dict(
     TITLE="",                           # name shown in the Unity menu
     ROOM_MIN=(-5, -5, 0), ROOM_MAX=(5, 5, 4),   # inner size of the room, used by the reflections
     ROUND=None,                         # (radius, ceiling height) for a round room, else None
+    LOW_CEILING=None,                   # (half width, half length, height) when a lower ceiling surrounds a raised middle, for the reflections
     PROBE=(0, 0, 2),                    # point the reflection picture is taken from
     EYES=[(0, 0, 1.7)],                 # places a visitor can stand; used to look for holes and hidden faces
     LIMIT=110000,                       # triangle budget
@@ -32,6 +33,7 @@ DEFAULTS = dict(
     SIGNS={},                           # sign name: direction a visitor looks to read it; needs an Anchor_Sign_<name> empty
     SIGN_SIZE=(3.10, .62),              # width and height of the sign pictures in metres (5 : 1)
     EXPOSURE=0.0, LED_GLOW=4.0,         # brightness in Unity, in stops / glow of the light strips
+    UNITY_FILTER=(.98, 1, 1.045),       # colour filter in Unity: the baked light comes out slightly yellower than the Blender pictures
     VIEWS={},                           # picture name: (from, to, focal length mm, vertical shift)
 )
 

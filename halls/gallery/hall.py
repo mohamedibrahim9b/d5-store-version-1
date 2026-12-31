@@ -1,7 +1,8 @@
 """Settings of the Gallery Hall. Every option is explained in common/pipeline/core.py (DEFAULTS)."""
 ID, TITLE = "GalleryHall", "Gallery Hall"
-ROOM_MIN, ROOM_MAX = (-5.5, -14, 0), (5.5, 16, 6.9)
+ROOM_MIN, ROOM_MAX = (-5.5, -14, 0), (5.5, 16, 6.3)            # top = height of the soft lamps, so their reflections sit right
 PROBE = (0, 3, 2.6)
+LOW_CEILING = (4.0, 100, 5.30)                                     # the vaults rise above the side aisles
 EYES = [(x, y, 1.7) for x in (-3, 0, 3) for y in (14.8, 11, 7, 2, -2, -6)] + [(s * 4.5, y, 1.7) for s in (-1, 1) for y in (8.2, -1)] + \
        [(0, -8.2, 2.2), (0, -11.5, 2.6), (4.2, -11.8, 2.6), (-4.2, -11.8, 2.6)]
 warm = (1, .87, .70)                                               # about 3000 K

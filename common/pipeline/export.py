@@ -10,7 +10,7 @@ import math
 import bpy
 import numpy as np
 
-from . import core, scene
+from . import bake, core, scene
 
 
 def visible_faces(hall, objects, size=(3072, 1536)):
@@ -160,6 +160,21 @@ def reimport(path):
     return len(parts), sum(scene.triangles(o.data) for o in parts), float(uv.min()), float(uv.max())
 
 
+def soft_lamps(hall):
+    """Area lamps of the hall for images.add_lamps. Replaces the open file."""
+    scene.open_blend(hall.blend)
+    out = []
+    for data, energy, group in bake.rig(hall).lamps:
+        if data.type != "AREA":
+            continue
+        o = next(o for o in bpy.data.objects if o.data == data)
+        is_round = data.shape == "DISK"
+        area = data.size ** 2 * (math.pi / 4 if is_round else 1)
+        power = energy * hall.GROUPS[group][1] / (math.pi * area)
+        out.append((tuple(o.location), data.size, is_round, [c * power for c in data.color]))
+    return out
+
+
 def run(hall, model_only=False):
     light = hall.unity / "Light"
     light.mkdir(parents=True, exist_ok=True)
@@ -199,12 +214,13 @@ def run(hall, model_only=False):
         apply_unit_scale=True, apply_scale_options="FBX_SCALE_ALL", add_leaf_bones=False, bake_anim=False,
         path_mode="STRIP")
 
+    lamps = soft_lamps(hall)
     if model_only:
         average = {k: core.read_json(data_path)[k] for k in ("sky", "equator", "ground")}
     else:
         from . import images
         pano = np.minimum(images.read_exr(core.need(hall.bake / "probe.exr", "light " + hall.name)), 40)
-        images.write_exr(light / (hall.ID + "_Reflection.exr"), images.pano_to_cube(pano))
+        images.write_exr(light / (hall.ID + "_Reflection.exr"), images.add_lamps(images.pano_to_cube(pano), lamps, hall.PROBE))
         baked = np.minimum(np.load(core.need(hall.bake / "lightmap.npy", "light " + hall.name))[::-1], 16)
         if hall.LIGHT_SIZE and hall.LIGHT_SIZE < len(baked):
             baked = images.shrink(baked, hall.LIGHT_SIZE)
@@ -217,7 +233,10 @@ def run(hall, model_only=False):
         "id": hall.ID, "title": hall.TITLE, "triangles": tris, "parts": len(groups), "drawCalls": draws, **average,
         "probe": core.to_unity(hall.PROBE), "roomMin": [min(a, b) for a, b in zip(lo, hi)],
         "roomMax": [max(a, b) for a, b in zip(lo, hi)], "roundRadius": radius, "roundCeiling": ceiling,
-        "exposure": hall.EXPOSURE, "ledGlow": hall.LED_GLOW,
+        "lowCeiling": list(hall.LOW_CEILING or (0, 0, 0)),
+        "lamps": [{"at": core.to_unity(at), "size": round(size, 3), "round": is_round, "glow": [round(float(g), 3) for g in glow]}
+                  for at, size, is_round, glow in lamps],
+        "exposure": hall.EXPOSURE, "filter": list(hall.UNITY_FILTER), "ledGlow": hall.LED_GLOW,
         "signSize": list(hall.SIGN_SIZE), "signs": [{"name": n, "outward": core.to_unity(v)} for n, v in hall.SIGNS.items()],
         "shots": [{"name": n, **view_data(v)} for n, v in hall.VIEWS.items()]})
     parts, back, low, high = reimport(hall.fbx)
