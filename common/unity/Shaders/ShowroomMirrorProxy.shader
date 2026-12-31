@@ -19,6 +19,7 @@ Shader "Showroom/Mirror Proxy"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             TEXTURE2D(_LightMap); SAMPLER(sampler_LightMap);
+            float4 _ShowroomMirror;             // w = light that is written as 1
             struct Attributes { float4 positionOS : POSITION; float4 colour : COLOR; float2 lightUV : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; half4 colour : COLOR; float2 lightUV : TEXCOORD0; };
 
@@ -34,7 +35,7 @@ Shader "Showroom/Mirror Proxy"
             half4 Frag(Varyings i) : SV_Target
             {
                 half3 baked = SAMPLE_TEXTURE2D(_LightMap, sampler_LightMap, i.lightUV).rgb;
-                return half4(i.colour.rgb * lerp(baked, 1, i.colour.a), 1);
+                return half4(i.colour.rgb * lerp(baked, 1, i.colour.a) / max(_ShowroomMirror.w, 1), 1);
             }
             ENDHLSL
         }

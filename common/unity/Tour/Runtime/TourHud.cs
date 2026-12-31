@@ -13,7 +13,7 @@ namespace ShowroomTour
     {
         float span;
         int frames;
-        bool open;
+        static bool open;                                       // stays open in the next hall
         Text text;
         RectTransform box;
         readonly StringBuilder line = new StringBuilder(256);
@@ -23,6 +23,7 @@ namespace ShowroomTour
         {
             drawCalls = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
             triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
+            last = Time.unscaledTime;
         }
 
         void OnDisable()
@@ -77,7 +78,8 @@ namespace ShowroomTour
         void Write(float fps, float ms)
         {
             line.Clear();
-            line.Append(Mathf.RoundToInt(fps)).Append(" FPS");
+            if (fps > 0f) line.Append(Mathf.RoundToInt(fps)); else line.Append("..");
+            line.Append(" FPS");
             if (open)
             {
                 line.Append("   ").Append(ms.ToString("F1")).Append(" ms");

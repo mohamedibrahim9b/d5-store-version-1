@@ -75,7 +75,6 @@ public static class ShowroomTourSetup
             if (model == null) { Debug.LogError("[Showroom Tour] SETUP FAILED: " + hall + " was not built. See the message above."); return; }
 
             var rig = new GameObject(RigName);
-            rig.AddComponent<TourSpeed>().eye = Camera.main;
             string[] moving = Doors.Where(d => d.Hall == hall && d.Leaves != null).Select(d => d.Leaves).ToArray();
             if (ShowroomHallMerge.Merge(model, rig.transform, home + "/Generated/" + hall + "_Merged.asset",
                                         r => moving.Any(r.name.StartsWith)) == null) return;
@@ -86,6 +85,7 @@ public static class ShowroomTourSetup
             AddControls(rig.transform, player);
             AddFloorMirror(rig.transform, model, player.eye, home + "/Generated/" + hall);
             AddPicture(rig, hall, player.eye);
+            ShowroomFarSigns.Build(model, rig.transform, player.eye.transform.position, home + "/Generated/" + hall);
             foreach (DoorDef d in Doors.Where(d => d.Hall == hall))
                 doors += AddDoor(rig.transform, model, d) ? 1 : 0;
             EditorSceneManager.MarkSceneDirty(scene);
@@ -167,7 +167,7 @@ public static class ShowroomTourSetup
         Rect(safe, "Numbers").gameObject.AddComponent<TourHud>();        // temporary test numbers, top left
         RectTransform ring = Rect(safe, "Stick");
         ring.anchorMin = ring.anchorMax = ring.pivot = Vector2.zero;
-        ring.anchoredPosition = new Vector2(48f, 48f);
+        ring.anchoredPosition = new Vector2(76f, 104f);                  // clear of the edges, where a finger moves the window of the phone
         ring.sizeDelta = new Vector2(212f, 212f);
         var disc = ring.gameObject.AddComponent<Image>();
         disc.sprite = Picture<Sprite>("UI_Stick_Base");
@@ -201,12 +201,16 @@ public static class ShowroomTourSetup
         picture.enabled = true;                                          // hand it over now
         volume.enabled = false;
         eye.allowHDR = false;
-        // Nothing is left to do afterwards. The edge filter calms thin gold lines, but takes a third more time: TourSpeed.cs
-        // switches it on (with renderPostProcessing) for a phone that has time left.
-        UniversalAdditionalCameraData after = eye.GetUniversalAdditionalCameraData();
+        UniversalAdditionalCameraData after = eye.GetUniversalAdditionalCameraData();      // nothing is left to do afterwards
         after.renderPostProcessing = false;
-        after.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+        after.antialiasing = AntialiasingMode.None;
         after.volumeLayerMask = 0;
+        // An edge filter calms thin gold lines. TourSpeed.cs switches it on for a phone that hardly gets slower by it.
+        var calm = rig.AddComponent<TourCalmLines>();
+        calm.enabled = false;
+        calm.eye = eye;
+        calm.shader = Shader.Find("Hidden/Showroom/Calm Lines");
+        rig.AddComponent<TourSpeed>().calmLines = calm;
     }
 
     // ---------------------------------------------------------------- Doors

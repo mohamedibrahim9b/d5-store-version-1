@@ -18,6 +18,9 @@ namespace ShowroomTour
         [Range(0.25f, 1f)] public float size = 0.4f;            // picture size compared with the screen
         [Range(0f, 12f)] public float blur = 1.5f;                // 0 = perfect mirror. Things far above the floor blur more, as on real stone
         const int LongestSide = 1100;
+        // Light that is written as 1. The picture has eight bits per colour, not a format for bright light: many phones draw no
+        // smooth edges in those, and then every light strip in the floor breaks into beads. It is also half as much to move.
+        const float Brightest = 8f;
 
         static readonly int Picture = Shader.PropertyToID("_ShowroomMirrorPicture"), Settings = Shader.PropertyToID("_ShowroomMirror"),
                             Drawn = Shader.PropertyToID("_ShowroomMirrorDrawn");
@@ -40,7 +43,7 @@ namespace ShowroomTour
             if (picture == null || picture.width != w || picture.height != h)
             {
                 if (picture != null) { picture.Release(); DestroyImmediate(picture); }
-                picture = new RenderTexture(w, h, 0, RenderTextureFormat.DefaultHDR)
+                picture = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
                     { name = "Floor Mirror", useMipMap = true, autoGenerateMips = false, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
                 Shader.SetGlobalTexture(Picture, picture);
             }
@@ -57,10 +60,10 @@ namespace ShowroomTour
             if (steps == null) steps = new CommandBuffer { name = "Floor Mirror" };
             steps.Clear();
             // drawn with smooth edges, or a light strip breaks into dots. 24 bits: 16 lose light strips that lie 2 mm off a wall
-            steps.GetTemporaryRT(Drawn, picture.width, picture.height, 24, FilterMode.Bilinear, RenderTextureFormat.DefaultHDR, RenderTextureReadWrite.Default, 4);
+            steps.GetTemporaryRT(Drawn, picture.width, picture.height, 24, FilterMode.Bilinear, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB, 4);
             steps.SetRenderTarget(Drawn, RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store,
                                   RenderBufferLoadAction.DontCare, RenderBufferStoreAction.DontCare);
-            steps.ClearRenderTarget(true, true, backdrop);
+            steps.ClearRenderTarget(true, true, (backdrop / Brightest).gamma);
             steps.SetViewProjectionMatrices(view, lens);
             steps.SetInvertCulling(true);                       // a mirrored picture turns every face around
             steps.DrawMesh(copy.GetComponent<MeshFilter>().sharedMesh, copy.localToWorldMatrix, copy.sharedMaterial, 0, 0);
@@ -69,11 +72,11 @@ namespace ShowroomTour
             steps.Blit(Drawn, picture);
             steps.GenerateMips(picture);
             steps.ReleaseTemporaryRT(Drawn);
-            Graphics.ExecuteCommandBuffer(steps);
 
             // blur in picture pixels for a ray that is spread by an angle of 1
             float spread = blur * h / (2f * Mathf.Tan(eye.fieldOfView * Mathf.Deg2Rad / 2f));
-            Shader.SetGlobalVector(Settings, new Vector4(1f, floorHeight, spread, 0f));
+            Shader.SetGlobalVector(Settings, new Vector4(1f, floorHeight, spread, Brightest));
+            Graphics.ExecuteCommandBuffer(steps);
         }
     }
 }

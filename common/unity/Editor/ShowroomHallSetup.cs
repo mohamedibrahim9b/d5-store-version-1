@@ -248,7 +248,7 @@ public static class ShowroomHallSetup
         t.wrapMode = wrap;
         t.mipmapEnabled = true;
         t.maxTextureSize = 2048;
-        t.anisoLevel = wrap == TextureWrapMode.Repeat ? 4 : 1;
+        t.anisoLevel = light ? 1 : 4;                        // signs too: they are mostly seen from the side
         t.npotScale = TextureImporterNPOTScale.None;
         // On phones the automatic format is ASTC without HDR. It moves the strength of the light to the alpha channel,
         // which the hall shader does not read, so every shadow is lost. RGB9E5 keeps the light and runs on every phone.

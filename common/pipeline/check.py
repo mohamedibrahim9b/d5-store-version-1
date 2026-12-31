@@ -50,6 +50,11 @@ def hall(h):
         problems.append("Data.json: room size is inside out")
     if {s["name"] for s in data["signs"]} != set(h.SIGNS) or {s["name"] for s in data["shots"]} != set(h.VIEWS):
         problems.append("SIGNS or VIEWS changed: export again")
+    atlas = h.unity / "atlas.json"
+    if atlas.is_file():
+        loose = [n for n in core.read_json(atlas)["objects"] if n.startswith("Sign_") and not core.match(n, h.PIVOTS)]
+        if loose:                                       # without this the letters crawl on a phone (ShowroomFarSigns.cs)
+            problems.append("signs must be their own objects: add \"Sign_*\" to PIVOTS in hall.py (%s)" % ", ".join(loose))
     try:
         package.files(h)
     except SystemExit as e:
