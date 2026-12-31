@@ -36,8 +36,8 @@ public class ShowroomAutopilot : MonoBehaviour
     {
         QualitySettings.vSyncCount = 0;
         Time.captureFramerate = 20;                       // same steps on a slow computer
-        draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
-        triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
+        draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count", 4);
+        triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count", 4);
         Sharp(false);
         yield return Wait(.6f);
         yield return Picture("01_gallery");
@@ -57,6 +57,9 @@ public class ShowroomAutopilot : MonoBehaviour
 
         Teleport(new Vector3(0, 0, -8f));
         yield return Yaw(0);
+        yield return Drag(Vector2.right);
+        yield return Yaw(0);
+        yield return Drag(Vector2.up);
         yield return Pinch(.1f, .32f, true);
         yield return Pinch(.32f, .1f, false);
 
@@ -91,7 +94,7 @@ public class ShowroomAutopilot : MonoBehaviour
     static IEnumerator Yaw(float to)
     {
         float degrees = 95f / Mathf.Min(Screen.width, Screen.height);
-        Visitor.Look(new Vector2(-Mathf.DeltaAngle(Visitor.transform.eulerAngles.y, to) / degrees, 0));
+        Visitor.Look(new Vector2(Mathf.DeltaAngle(Visitor.transform.eulerAngles.y, to) / degrees, 0));
         yield return null;
     }
 
@@ -130,6 +133,27 @@ public class ShowroomAutopilot : MonoBehaviour
         yield return Wait(.3f);
     }
 
+    /// One finger across a fifth of the screen: the view has to turn the same way.
+    IEnumerator Drag(Vector2 way)
+    {
+        float m = Mathf.Min(Screen.width, Screen.height);
+        var e = new PointerEventData(EventSystem.current) { pointerId = 7, position = new Vector2(Screen.width * .6f, Screen.height * .5f) };
+        GameObject top = Top(e);
+        Vector3 before = Visitor.eye.transform.forward, right = Visitor.eye.transform.right;
+        ExecuteEvents.Execute(top, e, ExecuteEvents.pointerDownHandler);
+        for (int i = 0; i < 5; i++)
+        {
+            e.delta = way * m * .04f;
+            e.position += e.delta;
+            ExecuteEvents.Execute(top, e, ExecuteEvents.dragHandler);
+            yield return null;
+        }
+        ExecuteEvents.Execute(top, e, ExecuteEvents.pointerUpHandler);
+        Vector3 now = Visitor.eye.transform.forward;
+        float turned = way.x != 0 ? Vector3.Dot(now, right) : now.y - before.y;
+        Check(turned > .1f, "finger to the " + (way.x != 0 ? "right" : "top") + " turns the view there, " + turned.ToString("F2"));
+    }
+
     /// Two fingers. a, b: their distance from the middle at the start and at the end, in screen heights.
     IEnumerator Pinch(float a, float b, bool forward)
     {
@@ -152,8 +176,11 @@ public class ShowroomAutopilot : MonoBehaviour
         ExecuteEvents.Execute(top, one, ExecuteEvents.pointerUpHandler);
         ExecuteEvents.Execute(top, one, ExecuteEvents.pointerClickHandler);
         ExecuteEvents.Execute(top, two, ExecuteEvents.pointerUpHandler);
-        yield return Wait(1.5f);
+        yield return null;
         float moved = Visitor.transform.position.z - z;
+        yield return Wait(1.5f);
+        float after = Mathf.Abs(Visitor.transform.position.z - z - moved);
+        Check(after < .01f, "visitor stands still when the fingers do, drifted " + after.ToString("F3") + " m");
         Check(forward ? moved > .5f : moved < -.5f, "pinch moved " + moved.ToString("F2") + " m");
     }
 
@@ -181,6 +208,14 @@ public class ShowroomAutopilot : MonoBehaviour
         rp.msaaSampleCount = on ? 4 : 1;
     }
 
+    // the newest value can belong to a frame that is not finished: 0
+    static long Most(ProfilerRecorder r)
+    {
+        long most = 0;
+        for (int i = 0; i < r.Count; i++) most = System.Math.Max(most, r.GetSample(i).Value);
+        return most;
+    }
+
     IEnumerator Picture(string name)
     {
         Time.timeScale = 0;
@@ -191,7 +226,7 @@ public class ShowroomAutopilot : MonoBehaviour
         Texture2D t = ScreenCapture.CaptureScreenshotAsTexture();
         File.WriteAllBytes(Path.Combine(folder, name + ".png"), t.EncodeToPNG());
         Destroy(t);
-        Debug.Log("AUTO picture " + name + ": draws=" + draws.LastValue + " triangles=" + triangles.LastValue);
+        Debug.Log("AUTO picture " + name + ": draws=" + Most(draws) + " triangles=" + Most(triangles));
         Sharp(false);
         Time.timeScale = 1;
         yield return null;

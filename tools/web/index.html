@@ -21,7 +21,7 @@ p{margin:0 0 16px;color:#d9cfba}
 #say{margin:10px 0 18px;font-variant-numeric:tabular-nums}
 ul{list-style:none;margin:0;padding:14px 0 0;border-top:1px solid #ffffff24;display:grid;gap:4px;font-size:15px;color:#d9cfba;text-align:start}
 b{color:#f6efe2;font-weight:600}
-#turn{position:fixed;inset-inline-start:16px;bottom:calc(28px + env(safe-area-inset-bottom));max-width:62%;padding:8px 16px;min-height:44px;border:0;border-radius:22px;background:#12192bd9;color:#f6efe2;font:inherit;font-size:15px}
+#turn{position:fixed;inset-inline-start:16px;bottom:calc(28px + env(safe-area-inset-bottom));max-width:56%;padding:6px 14px;min-height:40px;border:0;border-radius:20px;background:#12192bd9;color:#f6efe2;font:inherit;font-size:13px}
 [hidden]{display:none!important}
 @media(max-height:460px){.arch{display:none}h1{font-size:26px}ul{gap:0;font-size:14px}}
 @media(prefers-reduced-motion:reduce){#start{transition:none}}
@@ -42,7 +42,7 @@ b{color:#f6efe2;font-weight:600}
 <li><b>ادخل قاعة:</b> دوس على العلامة المنوّرة قدام الباب</li>
 </ul>
 </div></div>
-<button id="turn" type="button" hidden>الموبايل بالعرض هيوريك القاعة أحسن ✕</button>
+<button id="turn" type="button" hidden>لفّ الموبايل بالعرض ✕</button>
 <script>
 {
 const $ = id => document.getElementById(id), sizes = /*SIZES*/{}, got = {};
@@ -66,7 +66,11 @@ window.fetch = async (url, options) => {
 };
 const turn = $('turn'), upright = matchMedia('(orientation:portrait) and (pointer:coarse)');
 let playing = false, closed = false;
-const hint = () => { turn.hidden = !playing || closed || !upright.matches; };
+let timer = 0;
+const hint = () => {
+  turn.hidden = !playing || closed || !upright.matches;
+  if (!turn.hidden && !timer) timer = setTimeout(() => { closed = true; hint(); }, 5000);      // said once, then out of the way
+};
 turn.onclick = () => { closed = true; hint(); };
 upright.addEventListener('change', hint);
 

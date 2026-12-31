@@ -72,7 +72,7 @@ def disc(name, n, face, wide, inner, out):
 def label(text, name, w=400, h=160):
     """Plain light letters; the hologram draws the glass behind them."""
     W, H = w * 2, h * 2
-    font = ImageFont.truetype(str(HERE / "Cairo.ttf"), int(H * .60), layout_engine=ImageFont.Layout.RAQM)
+    font = ImageFont.truetype(str(HERE / "Cairo.ttf"), int(H * .98), layout_engine=ImageFont.Layout.RAQM)
     font.set_variation_by_axes([600 if q["maximum"] > 100 else 0 for q in font.get_variation_axes()])
     box = font.getbbox(text, direction="rtl", language="ar")
     assert box[2] - box[0] < W * .96 and box[3] - box[1] < H * .96, text

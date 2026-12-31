@@ -26,6 +26,7 @@ DEFAULTS = dict(
     FINISH=None,                        # optional function(light, position, normal, mask, layout) after cleaning
     ATLAS_SCALE=(),                     # (object pattern, factor): more or less lightmap detail; first match wins
     LIGHT_SIZE=None,                    # lightmap size in Unity; bake at 2048 and shrink to 1024, never bake at 1024 (it smudges)
+    LIFT_KEEP=(),                       # object patterns that 'build' must not lift off the surface they lie on (see overlap.py)
     CULL=False,                         # drop faces nobody can see from EYES when exporting
     CULL_KEEP=(), CULL_SOFT=(),         # patterns never culled / culled only when all their neighbours are hidden
     PIVOTS=(),                          # patterns exported as separate objects that keep their own pivot (doors)

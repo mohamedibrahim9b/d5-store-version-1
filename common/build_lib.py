@@ -568,8 +568,8 @@ class Plane:
         return self.o + self.x * x + self.z * z + self.n * d
 
 
-def quad(b, pts, mat, toward, chart=None):
-    """One flat quad with UVs in metres."""
+def quad(b, pts, mat, toward, chart=None, uv1=None):
+    """One flat quad with UVs in metres. uv1 = its place in the stone, when the veins must run on into the next quad."""
     e1 = (pts[1] - pts[0])
     u = e1.normalized()
     n = e1.cross(pts[-1] - pts[0]).normalized()
@@ -577,7 +577,7 @@ def quad(b, pts, mat, toward, chart=None):
         n = e1.cross(pts[2] - pts[0]).normalized()
     v = n.cross(u)
     uv = [((p - pts[0]).dot(u), (p - pts[0]).dot(v)) for p in pts]
-    b.poly(list(pts), uv, mat, chart or b.new_chart(), toward)
+    b.poly(list(pts), uv, mat, chart or b.new_chart(), toward, uv1)
 
 
 def box(b, x0, x1, y0, y1, z0, z1, mat, skip=("-z",)):

@@ -28,6 +28,7 @@ Shader "Showroom/Glass"
             #pragma target 3.0
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "ShowroomPicture.hlsl"
 
             TEXTURECUBE(_ReflectionCube); SAMPLER(sampler_ReflectionCube);
 
@@ -81,7 +82,8 @@ Shader "Showroom/Glass"
 
                 half fresnel = _Reflectance + (1 - _Reflectance) * Pow4(1 - nv) * (1 - nv);
                 half alpha = _BaseColor.a;
-                return half4(_BaseColor.rgb * alpha + reflection * fresnel, saturate(alpha + fresnel));
+                half cover = saturate(alpha + fresnel);
+                return half4(ShowroomPicture((_BaseColor.rgb * alpha + reflection * fresnel) / max(cover, 1e-3)) * cover, cover);
             }
             ENDHLSL
         }

@@ -111,7 +111,8 @@ def build_landing(col):
             for (p0, q0), (p1, q1) in zip(sec, sec[1:]):
                 quad(b, [V(a * w0, p0, q0), V(c * w0, p0, q0), V(c * w0, p1, q1), V(a * w0, p1, q1)], MARBLE_F, V(0, 1, .3 if q1 > z1 - .01 else -.1))
             b.smooth_group()
-            quad(b, [V(a * w0, y0 + .012, z1), V(c * w0, y0 + .012, z1), V(c * w1, y1, z1), V(a * w1, y1, z1)], MARBLE_F, Z)
+            tread = [V(a * w0, y0 + .012, z1), V(c * w0, y0 + .012, z1), V(c * w1, y1, z1), V(a * w1, y1, z1)]
+            quad(b, tread, MARBLE_F, Z, uv1=[slab_uv(p, 0, (0, .37 * i)) for p in tread])      # each step is one stone
     b.build(col)
 
 
@@ -489,7 +490,14 @@ def portal_frame(col):
     b.rect(f, 0, w, 0, h, MARBLE_W, back)
     quad(b, [f.p(-w, 0, 0), f.p(w, 0, 0), f.p(w, 0, back), f.p(-w, 0, back)], MARBLE_D, Z)
     b.smooth_group()                                                  # gilded edge round the opening
+    first = len(b.verts)
     b.sweep_facet(f, [(-w, 0), (-w, h), (w, h), (w, 0)], [(0, -.03), (0, .055), (.012, .075), (.038, .075), (.05, .055), (.05, .04)], GOLD)
+    for v in b.verts[first:]:                                         # 3 mm in front of the marble reveal, moved after its light UVs are set
+        p = v + b.origin
+        if abs(abs(p.x) - w) < 1e-4:
+            v.x -= math.copysign(.003, p.x)
+        if abs(p.z - h) < 1e-4:
+            v.z -= .003
     for s in (-1, 1):                                                 # marble jambs with a thin gold frame
         a, c = sorted((s * (w + .05), s * FRAME))
         box_on(b, f, a, c, 0, 3.02, 0, .05, MARBLE_L)

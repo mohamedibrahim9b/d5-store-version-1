@@ -61,15 +61,15 @@ FIELD = 2.185                             # distance from the wall to the open f
 
 
 def build_floor(col):
-    b, rng = Builder("Floor", pad=.05), np.random.default_rng(4)
+    b = Builder("Floor", pad=.05)
     lane, x = [], .72
     for i in range(3):                                                    # three lanes between thin gold lines
         lane += [(x, x + .025, GOLD), (x + .025, x + .48, MARBLE_F)]
         x += .48
     bands = [(.36, .72, MARBLE_F)] + lane + [(x, FIELD, GOLD)]
     for d0, d1, mat in bands:
-        floor_ring(b, rng, inside(d0), inside(d1), mat, every=2)
-    floor_inside(b, rng, inside(FIELD), 1.4)
+        floor_ring(b, inside(d0), inside(d1), mat)
+    floor_inside(b, inside(FIELD), 1.4)
     b.build(col)
 
 
@@ -273,7 +273,7 @@ def build_door(col):
     for a, c, n in (((-w, 0), (-w, h), f.x), ((w, h), (w, 0), -f.x), ((-w, h), (w, h), -Z)):
         b.smooth_group()
         quad(b, [f.p(*a, 0), f.p(*c, 0), f.p(*c, deep), f.p(*a, deep)], CREAM, n)
-    quad(b, [f.p(-w, 0, .05), f.p(w, 0, .05), f.p(w, 0, deep), f.p(-w, 0, deep)], MARBLE_D, Z)
+    quad(b, [f.p(-w, .003, .05), f.p(w, .003, .05), f.p(w, .003, deep), f.p(-w, .003, deep)], MARBLE_D, Z)     # 3 mm over the floor, which runs under it
     for x0, x1 in ((-w, 0), (0, w)):
         b.panel(f, (x0 + x1) / 2, 0, w, h, [(0, deep, MARBLE_L), (.12, deep, GOLD), (.145, deep + .012, GOLD), (.17, deep, MARBLE_L)], MARBLE_L)
     for x in (-.09, .09):

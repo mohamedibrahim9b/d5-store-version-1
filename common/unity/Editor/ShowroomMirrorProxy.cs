@@ -1,6 +1,8 @@
 // ShowroomMirrorProxy.cs  -  must stay in an "Editor" folder.
 // Builds a light copy of a hall for the floor mirror: one mesh, one material, one draw call.
 // The floor shows only a faint, soft reflection, so small ornaments and thin mouldings are left out.
+// It holds only what the hall really has. The soft area lamps of Blender have no body: as white panels in the floor, with
+// nothing above them, they looked like a fault that follows the visitor.
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using System.Linq;
@@ -10,30 +12,23 @@ using UnityEngine.Rendering;
 
 public static class ShowroomMirrorProxy
 {
-    public class Lamp { public Vector3 at; public float size; public bool round; public Color glow; }
-
-    // Points closer than this (metres) become one point; pieces smaller than SmallPiece (square metres) are left out.
-    // Bigger = fewer triangles. Light strips keep their shape, because they are what the eye finds in the floor.
-    const float LightCell = 0.04f, SmallPiece = 0.1f;
+    const float SmallPiece = 0.05f;     // square metres: smaller pieces are left out. Light strips stay, they are what the eye finds in the floor
+    const float LeafCell = 0.12f;       // leaves closer than this (metres) become one
     const float Hidden = 0.15f;         // surfaces with less than this part of the average light lie inside furniture and walls: left out
-    static readonly float[] Cells = { 0.1f, 0.12f, 0.14f, 0.16f, 0.18f, 0.2f, 0.225f, 0.25f, 0.3f };       // the finest one inside the budget is used
-    static int Budget(long triangles) => Mathf.Max(4500, (int)(triangles / 7));
+    const double Exact = 1e-6;          // changes of the shape that nobody can see are always made
+    static int Budget(long triangles) => Mathf.Max(5000, (int)(triangles / 6));
 
     class Part
     {
         public Vector3[] at;                // world
         public Vector2[] lightUV;
         public int[] index;
-        public float[] weight;              // area around each point
         public Color average, emission;
         public bool plants, glows;
-        public (bool, Vector3Int) Key(int i, float cell) => (glows, Vector3Int.FloorToInt(at[i] / (glows ? LightCell : cell)));
     }
 
     class Builder
     {
-        // One place per cell for the whole hall, so neighbouring pieces keep touching. The corner of the biggest surface wins.
-        public readonly Dictionary<(bool, Vector3Int), (float weight, Vector3 at)> places = new Dictionary<(bool, Vector3Int), (float, Vector3)>();
         public readonly List<Vector3> at = new List<Vector3>();
         public readonly List<Vector2> lightUV = new List<Vector2>();
         public readonly List<Color> colour = new List<Color>();
@@ -42,7 +37,7 @@ public static class ShowroomMirrorProxy
     }
 
     // floor = height of the mirror. Everything that lies in it or below it is left out.
-    public static MeshRenderer Build(GameObject hall, Transform rig, string meshPath, string materialPath, IEnumerable<Lamp> lamps, float floor, int layer, out Color backdrop)
+    public static MeshRenderer Build(GameObject hall, Transform rig, string meshPath, string materialPath, float floor, out Color backdrop)
     {
         Builder b = null;
         var averages = new Dictionary<Material, Color>();
@@ -64,19 +59,11 @@ public static class ShowroomMirrorProxy
                 parts.Add(Read(mesh, s, r.localToWorldMatrix, average, m.GetColor("_EmissionColor"), m.name.Contains("Plants"), floor, lightPixels, dark));
             }
         }
-        float cell = 0f;
-        foreach (float c in Cells)
-        {
-            cell = c;
-            b = new Builder();
-            foreach (Part part in parts)
-                foreach (int i in part.index)
-                    if (!b.places.TryGetValue(part.Key(i, c), out var place) || part.weight[i] > place.weight) b.places[part.Key(i, c)] = (part.weight[i], part.at[i]);
-            foreach (Part part in parts) AddPart(b, part, c, lightPixels);
-            if (b.index.Count / 3 <= Budget(before)) break;
-        }
+        foreach (Part part in parts.Where(p => p.glows)) BringForward(part);
+        b = new Builder();
+        foreach (Part part in parts.Where(p => p.plants)) AddPlants(b, part, lightPixels);
+        AddSurfaces(b, parts.Where(p => !p.plants).ToList(), Budget(before));
         backdrop = Backdrop(b, lightPixels);
-        foreach (Lamp l in lamps) AddLamp(b, l);
 
         // keep only the points that are still used
         int[] used = b.index.Distinct().ToArray();
@@ -103,7 +90,7 @@ public static class ShowroomMirrorProxy
         material.SetTexture("_LightMap", light);
         EditorUtility.SetDirty(material);
 
-        var go = new GameObject("Mirror Proxy", typeof(MeshFilter), typeof(MeshRenderer)) { layer = layer };
+        var go = new GameObject("Mirror Proxy", typeof(MeshFilter), typeof(MeshRenderer));
         go.transform.SetParent(rig, false);
         go.GetComponent<MeshFilter>().sharedMesh = result;
         var renderer = go.GetComponent<MeshRenderer>();
@@ -112,7 +99,7 @@ public static class ShowroomMirrorProxy
         renderer.receiveShadows = false;
         renderer.lightProbeUsage = LightProbeUsage.Off;
         renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-        Debug.Log("[" + hall.name + "] MIRROR OK: triangles " + before + " -> " + b.index.Count / 3 + ", vertices=" + used.Length + ", cell=" + cell + " m, 1 draw call");
+        Debug.Log("[" + hall.name + "] MIRROR OK: triangles " + before + " -> " + b.index.Count / 3 + ", vertices=" + used.Length + ", 1 draw call");
         return renderer;
     }
 
@@ -120,7 +107,6 @@ public static class ShowroomMirrorProxy
     {
         var part = new Part { at = mesh.vertices, lightUV = mesh.uv2, average = average, emission = emission, plants = plants, glows = emission.maxColorComponent > 0.01f };
         for (int i = 0; i < part.at.Length; i++) part.at[i] = place.MultiplyPoint3x4(part.at[i]);
-        part.weight = new float[part.at.Length];
         bool mirrored = place.determinant < 0f;
         int[] t = mesh.GetTriangles(subMesh);
         var index = new List<int>();
@@ -132,50 +118,95 @@ public static class ShowroomMirrorProxy
             float area = cross.magnitude / 2f;
             if (area < 1e-8f || !plants && cross.y / 2f > 0.95f * area) continue;                // faces up: the floor never sees it
             if (!part.glows && Sample(light, (part.lightUV[x] + part.lightUV[y] + part.lightUV[z]) / 3f).grayscale < dark) continue;
-            part.weight[x] += area; part.weight[y] += area; part.weight[z] += area;
             index.Add(x); index.Add(y); index.Add(z);
         }
         part.index = index.ToArray();
         return part;
     }
 
-    static void AddPart(Builder b, Part part, float cell, Color[] light)
+    // Walls, ceilings, furniture: whole pieces that are too small go, the rest is simplified together so neighbours keep touching.
+    static void AddSurfaces(Builder b, List<Part> parts, int most)
+    {
+        var mesh = new ShowroomSimplify();
+        var source = new List<(Part part, int point)>();
+        for (int k = 0; k < parts.Count; k++)
+        {
+            Part part = parts[k];
+            int[] t = part.index, piece = Pieces(part);
+            var area = new float[part.at.Length];
+            for (int i = 0; i < t.Length; i += 3)
+                area[piece[t[i]]] += Vector3.Cross(part.at[t[i + 1]] - part.at[t[i]], part.at[t[i + 2]] - part.at[t[i]]).magnitude / 2f;
+            // corners with the same place and the same spot in the light map are one
+            var known = new Dictionary<(Vector3Int, Vector2Int), int>();
+            int Corner(int i)
+            {
+                var key = (Vector3Int.RoundToInt(part.at[i] * 2000f), Vector2Int.RoundToInt(part.lightUV[i] * 8192f));
+                if (known.TryGetValue(key, out int corner)) return corner;
+                source.Add((part, i));
+                return known[key] = mesh.Corner(part.at[i], k);
+            }
+            for (int i = 0; i < t.Length; i += 3)
+                if (part.glows || area[piece[t[i]]] > SmallPiece) mesh.Triangle(Corner(t[i]), Corner(t[i + 1]), Corner(t[i + 2]));
+        }
+        var place = new Dictionary<int, int>();
+        foreach (int corner in mesh.Run(most, Exact))
+        {
+            if (!place.TryGetValue(corner, out int point))
+            {
+                Part part = source[corner].part;
+                Color c = part.glows ? part.emission : part.average;
+                c.a = part.glows ? 1f : 0f;
+                place[corner] = point = b.Add(mesh.Place(corner), part.lightUV[source[corner].point], c);
+            }
+            b.index.Add(point);
+        }
+    }
+
+    // Light strips lie 2 mm in front of a wall. The simplified wall can lie further out than that, and the strip breaks into dots.
+    static void BringForward(Part part)
+    {
+        const float Way = 0.01f;            // metres
+        int[] t = part.index;
+        var front = new Dictionary<Vector3Int, Vector3>();
+        Vector3Int Key(int i) => Vector3Int.RoundToInt(part.at[i] * 2000f);
+        for (int i = 0; i < t.Length; i += 3)
+        {
+            Vector3 n = Vector3.Cross(part.at[t[i + 1]] - part.at[t[i]], part.at[t[i + 2]] - part.at[t[i]]);
+            for (int k = 0; k < 3; k++) { front.TryGetValue(Key(t[i + k]), out Vector3 sum); front[Key(t[i + k])] = sum + n; }
+        }
+        part.at = part.at.Select((p, i) => front.TryGetValue(Vector3Int.RoundToInt(p * 2000f), out Vector3 n) ? p + n.normalized * Way : p).ToArray();
+    }
+
+    // For every point the number of the connected piece it belongs to.
+    static int[] Pieces(Part part)
+    {
+        int[] t = part.index, parent = Enumerable.Range(0, part.at.Length).ToArray();
+        int Root(int i) { while (parent[i] != i) i = parent[i] = parent[parent[i]]; return i; }
+        for (int i = 0; i < t.Length; i += 3) { parent[Root(t[i + 1])] = Root(t[i]); parent[Root(t[i + 2])] = Root(t[i]); }
+        return parent.Select((_, i) => Root(i)).ToArray();
+    }
+
+    // Leaves are joined freely, with their light in the colour of each point.
+    static void AddPlants(Builder b, Part part, Color[] light)
     {
         int[] t = part.index;
-        // islands: pieces of the light map. Points are only joined inside one island, so the light stays in place.
-        var parent = Enumerable.Range(0, part.at.Length).ToArray();
-        int Root(int i) { while (parent[i] != i) i = parent[i] = parent[parent[i]]; return i; }
-        if (!part.plants)
-            for (int i = 0; i < t.Length; i += 3) { parent[Root(t[i + 1])] = Root(t[i]); parent[Root(t[i + 2])] = Root(t[i]); }
-
-        var joined = new Dictionary<(int, (bool, Vector3Int)), int>();
+        var joined = new Dictionary<Vector3Int, int>();
         int Point(int i)
         {
-            var key = (part.plants ? 0 : Root(i), part.Key(i, cell));
+            Vector3Int key = Vector3Int.FloorToInt(part.at[i] / LeafCell);
             if (joined.TryGetValue(key, out int now)) return now;
-            Color c = part.average;
-            if (part.glows) { c = part.emission; c.a = 1f; }
-            else if (part.plants) { c = part.average * Sample(light, part.lightUV[i]); c.a = 1f; }     // leaves are joined freely: light per point
-            else c.a = 0f;
-            return joined[key] = b.Add(b.places[part.Key(i, cell)].at, part.lightUV[i], c);
+            Color c = part.average * Sample(light, part.lightUV[i]);
+            c.a = 1f;
+            return joined[key] = b.Add(part.at[i], part.lightUV[i], c);
         }
         var known = new HashSet<(int, int, int)>();
-        var kept = new List<(int island, int x, int y, int z)>();
-        var area = new Dictionary<int, float>();
         for (int i = 0; i < t.Length; i += 3)
         {
             int x = Point(t[i]), y = Point(t[i + 1]), z = Point(t[i + 2]);
             if (x == y || y == z || z == x) continue;
             int low = Mathf.Min(x, y, z);
             if (!known.Add(low == x ? (x, y, z) : low == y ? (y, z, x) : (z, x, y))) continue;
-            int island = part.plants ? 0 : Root(t[i]);
-            area.TryGetValue(island, out float sum);
-            area[island] = sum + Vector3.Cross(b.at[y] - b.at[x], b.at[z] - b.at[x]).magnitude / 2f;
-            kept.Add((island, x, y, z));
-        }
-        foreach (var k in kept.Where(k => part.glows || part.plants || area[k.island] > SmallPiece))
-        {
-            b.index.Add(k.x); b.index.Add(k.y); b.index.Add(k.z);
+            b.index.Add(x); b.index.Add(y); b.index.Add(z);
         }
     }
 
@@ -195,21 +226,6 @@ public static class ShowroomMirrorProxy
         sum /= Mathf.Max(total, 1e-6f);
         sum.a = 1f;
         return sum;
-    }
-
-    // A lamp faces down.
-    static void AddLamp(Builder b, Lamp l)
-    {
-        int n = l.round ? 24 : 4, first = b.at.Count;
-        float r = l.round ? l.size / 2f : l.size / Mathf.Sqrt(2f);
-        Color c = l.glow;
-        c.a = 1f;
-        for (int i = 0; i < n; i++)
-        {
-            float a = (i + 0.5f) / n * 2f * Mathf.PI;
-            b.Add(l.at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), Vector2.zero, c);
-        }
-        for (int i = 1; i < n - 1; i++) { b.index.Add(first); b.index.Add(first + i); b.index.Add(first + i + 1); }
     }
 
     static Color Average(Material m)

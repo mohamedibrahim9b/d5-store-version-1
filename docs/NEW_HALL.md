@@ -37,7 +37,7 @@ python showroom.py draft garden
 
 الأعمدة والزرع الجاهزين في `common/classic_lib.py`. استوردهم بالاسم (`from classic_lib import fluted_column, place`)، مش بـ `*`، لأن `sweep` فيه بتاخد شكل مختلف عن اللي في `build_lib`.
 
-`build` بيفحص القاعة من أماكن وقوف الزوار ويرفض يكمّل لو لقى فتحات، أو أوجه مقلوبة (بتختفي في Unity)، أو أوجه من غير مساحة في الـ Lightmap (بتطلع سودا).
+`build` بيفحص القاعة من أماكن وقوف الزوار ويرفض يكمّل لو لقى فتحات، أو أوجه مقلوبة (بتختفي في Unity)، أو أوجه من غير مساحة في الـ Lightmap (بتطلع سودا). ووشين فوق بعض في نفس المستوى بيبعدهم 2.5 مم لوحده لو القطعة صغيرة، وإلا بيقولك مكانهم (بيرعشوا على الموبايل).
 
 **اعرض صور `draft` وخد الموافقة هنا.** أي تغيير في الشكل بعد كده محتاج Bake جديد.
 
@@ -66,4 +66,6 @@ python showroom.py preview garden           # صور من ملفات Unity نف�
 python showroom.py package garden           # ZIP في dist/
 python showroom.py check
 ```
+بعدها `bash tools/unity.sh setup` و`bash tools/unity.sh flicker`: الرعشة بتبان في الحركة بس، مش في الصور.
+
 قبل أي APK امشي على الفحص اللي في `docs/PHONE_LOOK.md`.

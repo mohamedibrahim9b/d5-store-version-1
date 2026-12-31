@@ -24,6 +24,7 @@ Shader "Showroom/Door Hologram"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../ShowroomCommon/Shaders/ShowroomPicture.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color, _Accent, _Glass;
@@ -62,6 +63,8 @@ Shader "Showroom/Door Hologram"
                 return saturate(1. - (1. - t) / span);
             }
 
+            half4 Finished(half4 c) { return half4(ShowroomPicture(c.rgb / max(c.a, 1e-3)) * c.a, c.a); }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 float2 p = i.uv * 2. - 1.;
@@ -88,9 +91,9 @@ Shader "Showroom/Door Hologram"
                     c = c * (1. - main) + _Color.rgb * (main + soft * .8);
                     c += _Accent.rgb * moving;
                     half gone = 1. - smoothstep(.35, .85, _Press);                             // dissolves while the door opens
-                    return half4(c, saturate(a + main * (1. - a) + moving * .6 + soft * .35)) * gone;
+                    return Finished(half4(c, saturate(a + main * (1. - a) + moving * .6 + soft * .35))) * gone;
                 }
-                return half4(_Color.rgb * 1.3, 1.);
+                return Finished(half4(_Color.rgb * 1.3, 1.));
             }
             ENDHLSL
         }

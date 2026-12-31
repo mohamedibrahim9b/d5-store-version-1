@@ -22,6 +22,7 @@ Shader "Showroom/Sign"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "ShowroomPicture.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
@@ -44,7 +45,7 @@ Shader "Showroom/Sign"
             half4 Frag(Varyings i) : SV_Target
             {
                 half4 c = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
-                return half4(c.rgb * _Intensity, c.a);
+                return half4(ShowroomPicture(c.rgb * _Intensity), c.a);
             }
             ENDHLSL
         }

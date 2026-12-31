@@ -5,7 +5,7 @@ import zipfile
 from . import core
 
 TEXTURES = ("T_Marble_Floor_Albedo", "T_Marble_Dark_Albedo", "T_Marble_Wall_Albedo", "T_Marble_Light_Albedo",
-            "T_Plants_Albedo", "T_Gold_Polish_Albedo", "T_Gold_Normal")
+            "T_Plants_Albedo", "T_Gold_Polish_Albedo")
 
 
 def fill(template, hall, data):
@@ -28,7 +28,7 @@ def files(hall):
     out += [(own + "Signs/Sign_%s.png" % s["name"], hall.folder / "signs" / ("Sign_%s.png" % s["name"]))
             for s in data["signs"]]
     out += [(shared + "Textures/%s.png" % t, core.COMMON / "textures" / (t + ".png")) for t in TEXTURES]
-    out += [(shared + "Shaders/" + p.name, p) for p in sorted((core.COMMON / "unity" / "Shaders").glob("*.shader"))]
+    out += [(shared + "Shaders/" + p.name, p) for p in sorted((core.COMMON / "unity" / "Shaders").glob("*.*"))]
     out += [(shared + "Editor/" + p.name, p) for p in sorted((core.COMMON / "unity" / "Editor").glob("*.cs"))]
     out += [("Previews/" + p.name, p) for p in sorted((hall.folder / "previews").glob("*.jpg"))]
     missing = [str(p.relative_to(core.ROOT)) for _, p in out if not isinstance(p, str) and not p.is_file()]

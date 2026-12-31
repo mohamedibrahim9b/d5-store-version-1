@@ -367,26 +367,25 @@ def clip(poly, outline):
     return poly
 
 
-def floor_inside(b, rng, outline, step, z=0.0, mat=MARBLE_F, chart="floor"):
-    """Marble slabs cut to a convex outline (closed, counter-clockwise)."""
+VEINS = 23                                # degrees between the marble picture and the walls, so its repeats do not line up with them
+
+
+def floor_inside(b, outline, step, z=0.0, mat=MARBLE_F, chart="floor"):
+    """Marble cut to a convex outline (closed, counter-clockwise). The veins run on over the whole floor: without a visible
+    joint, slabs that each show another part of the marble look like a picture that is cut in the wrong places."""
     xs, ys = [p[0] for p in outline], [p[1] for p in outline]
     for x0, x1 in zip(cuts(min(xs), max(xs), step), cuts(min(xs), max(xs), step)[1:]):
         for y0, y1 in zip(cuts(min(ys), max(ys), step), cuts(min(ys), max(ys), step)[1:]):
             p = clip([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], outline)
             if p:
-                turn, shift = float(rng.integers(0, 4)) * 90 + float(rng.uniform(-6, 6)), tuple(rng.uniform(0, 6, 2))
-                pts = [V(x, y, z) for x, y in p]
-                b.poly(pts, p, mat, chart, Z, uv1=[slab_uv(q, turn, shift) for q in p])
+                b.poly([V(x, y, z) for x, y in p], p, mat, chart, Z, uv1=[slab_uv(q, VEINS, (0, 0)) for q in p])
 
 
-def floor_ring(b, rng, inner, outer, mat, z=0.0, every=2, chart="floor"):
-    """Floor between two outlines with the same number of points; marble changes every few points."""
-    turn, shift = 0.0, (0, 0)
+def floor_ring(b, inner, outer, mat, z=0.0, chart="floor"):
+    """Floor between two outlines with the same number of points; the marble runs on from floor_inside."""
     for i in range(len(inner) - 1):
-        if i % every == 0:
-            turn, shift = float(rng.integers(0, 4)) * 90 + float(rng.uniform(-6, 6)), tuple(rng.uniform(0, 6, 2))
         q = [inner[i], inner[i + 1], outer[i + 1], outer[i]]
-        b.poly([V(x, y, z) for x, y in q], q, mat, chart, Z, uv1=[slab_uv(p, turn, shift) for p in q])
+        b.poly([V(x, y, z) for x, y in q], q, mat, chart, Z, uv1=[slab_uv(p, VEINS, (0, 0)) for p in q])
 
 
 def star(b, f, x, y, r, mat, h=.02, points=5, turn=90, inner=.46):

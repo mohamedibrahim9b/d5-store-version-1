@@ -34,6 +34,7 @@ Shader "Showroom/Baked Hall"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "ShowroomPicture.hlsl"
 
         TEXTURE2D(_BaseMap);        SAMPLER(sampler_BaseMap);
         TEXTURE2D(_BumpMap);        SAMPLER(sampler_BumpMap);
@@ -165,18 +166,20 @@ Shader "Showroom/Baked Hall"
                 half envAlpha = max(_ReflectionCube_HDR.w * (env.a - 1.0) + 1.0, 0.0);
                 half3 reflection = env.rgb * (_ReflectionCube_HDR.x * PositivePow(envAlpha, _ReflectionCube_HDR.y));
 
+                // The cube is a picture from the middle of the hall: metal scales it by the light that really reaches this spot.
+                if (_LocalLight > 0)
+                    reflection *= pow(clamp(dot(baked, half3(0.3, 0.6, 0.1)) / _AverageLight, 0.15, 3.0), _LocalLight);
+
                 if (_Mirror * _ShowroomMirror.x > 0 && abs(i.positionWS.y - _ShowroomMirror.y) < 0.03 && n.y > 0.9)
                 {
                     // the longer the way from the floor to the mirrored thing, the softer it is
                     float way = distance(dir + _ProbePosition.xyz, i.positionWS), near = distance(_WorldSpaceCameraPos, i.positionWS);
-                    float rough = _Roughness * _Roughness + 0.05 * _BumpScale;            // small bumps spread it further
+                    float rough = _Roughness * _Roughness + 0.09 * _Metallic;             // brushed metal spreads it further
                     float pixels = _ShowroomMirror.z * rough * way / (way + near);
                     half3 live = SAMPLE_TEXTURE2D_LOD(_ShowroomMirrorPicture, sampler_ShowroomMirrorPicture, i.screen.xy / i.screen.w, log2(max(pixels, 1))).rgb;
-                    reflection = lerp(reflection, live, _ShowroomMirror.x);
+                    // thin gold lines keep most of their own shine: under a dark wall they would turn black
+                    reflection = lerp(reflection, live, _ShowroomMirror.x * (1 - 0.65 * _Metallic));
                 }
-                // The cube is a picture from the middle of the hall: metal scales it by the light that really reaches this spot.
-                else if (_LocalLight > 0)
-                    reflection *= pow(clamp(dot(baked, half3(0.3, 0.6, 0.1)) / _AverageLight, 0.15, 3.0), _LocalLight);
 
                 reflection *= max(1 + polish, 0);
 
@@ -189,7 +192,7 @@ Shader "Showroom/Baked Hall"
                 half3 specular = mirrored * reflection / (r2 * r2 + 1);
 
                 // light that is mirrored away no longer reaches the colour below
-                return half4(albedo * baked * keep * (1 - mirrored) + specular + _EmissionColor.rgb, 1);
+                return half4(ShowroomPicture(albedo * baked * keep * (1 - mirrored) + specular + _EmissionColor.rgb), 1);
             }
             ENDHLSL
         }

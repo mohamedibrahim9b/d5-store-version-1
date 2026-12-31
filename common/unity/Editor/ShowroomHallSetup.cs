@@ -33,14 +33,15 @@ public static class ShowroomHallSetup
     }
 
     // Tile = metres covered by one texture repeat. Emission is multiplied by the hall's ledGlow.
+    // Gold has no normal map: its bumps are smaller than one step of an 8 bit picture, so they came out as hard flecks that sparkle.
     static readonly MatDef[] Materials =
     {
         new MatDef { Name = "Mat_Marble_Floor", Albedo = "T_Marble_Floor_Albedo", Tile = 3.2f, Roughness = 0.08f, Reflectance = 0.07f, Floor = true },
         new MatDef { Name = "Mat_Marble_Dark", Albedo = "T_Marble_Dark_Albedo", Tile = 1.6f, Roughness = 0.08f, Reflectance = 0.07f, Floor = true },
         new MatDef { Name = "Mat_Marble_Wall", Albedo = "T_Marble_Wall_Albedo", Tile = 3.0f, Roughness = 0.24f },
         new MatDef { Name = "Mat_Marble_Light", Albedo = "T_Marble_Light_Albedo", Tile = 3.0f, Roughness = 0.20f },
-        new MatDef { Name = "Mat_Gold_Brass", Albedo = "T_Gold_Polish_Albedo", Color = new Color(1f, 0.99f, 0.95f), Normal = "T_Gold_Normal", Tile = 0.8f, Metallic = 0.95f, Roughness = 0.17f,
-                     Bump = 1.8f, LocalLight = 0.7f, Polish = 0.5f },
+        new MatDef { Name = "Mat_Gold_Brass", Albedo = "T_Gold_Polish_Albedo", Color = new Color(1f, 0.99f, 0.95f), Tile = 0.8f, Metallic = 0.95f, Roughness = 0.17f,
+                     LocalLight = 0.7f, Polish = 0.5f },
         new MatDef { Name = "Mat_Gold_Antique", Color = new Color(0.619f, 0.485f, 0.298f), Metallic = 0.95f, Roughness = 0.30f, LocalLight = 0.7f },
         new MatDef { Name = "Mat_Sign_Panel", Color = new Color(0.290f, 0.204f, 0.149f), Roughness = 0.70f },   // matte warm brown #4A3426
         new MatDef { Name = "Mat_Ceiling_Plaster", Color = new Color(0.969f, 0.954f, 0.935f), Roughness = 0.85f },

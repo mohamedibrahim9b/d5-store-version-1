@@ -66,13 +66,13 @@ class Leaf:
 
 # ------------------------------------------------------------------ FLOOR
 def build_floor(col):
-    b, rng = Builder("Floor", pad=.05), np.random.default_rng(8)
+    b = Builder("Floor", pad=.05)
     pts = len(ROOM) - 1
     room = offset_path(ROOM, -.34, True)[::-1]                             # counter-clockwise
     angles = [math.atan2(y, x) for x, y in room]
     ring = lambda r: [(r * math.cos(a), r * math.sin(a)) for a in angles]
-    floor_ring(b, rng, ring(1.93), room, MARBLE_F, every=4)
-    floor_ring(b, rng, ring(1.88), ring(1.93), GOLD, every=99)
+    floor_ring(b, ring(1.93), room, MARBLE_F)
+    floor_ring(b, ring(1.88), ring(1.93), GOLD)
     n = 16                                                                  # pinwheel in the colours of the four leaves
     colours = (SKY, MARBLE_L, BLUSH, MARBLE_L, MINT, MARBLE_L, BUTTER, MARBLE_L)
 

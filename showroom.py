@@ -25,8 +25,9 @@ from common.pipeline import core  # noqa: E402
 
 def build(hall):
     runpy.run_path(str(hall.folder / "build.py"), run_name="__main__")
-    from common.pipeline import audit
-    if not audit.run(hall):
+    from common.pipeline import audit, overlap
+    clear = overlap.finish(hall)
+    if not audit.run(hall) or not clear:
         raise SystemExit("Fix the shape before baking")
 
 

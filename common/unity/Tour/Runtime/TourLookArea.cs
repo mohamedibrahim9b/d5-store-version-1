@@ -9,14 +9,16 @@ namespace ShowroomTour
     {
         const float PinchMetres = 7f;           // walk for a pinch as long as the short side of the screen
         const float WheelMetres = 0.7f;         // walk for one notch of a mouse wheel
+        const float FirstStep = 0.012f;         // part of the short side of the screen
 
         public TourPlayer player;
         readonly Dictionary<int, Vector2> fingers = new Dictionary<int, Vector2>();
+        bool moving;                            // false until the first step of a drag
         bool pinched;                           // stays true until every finger is up, so a pinch never turns into a tap or a jump
 
         public void OnPointerDown(PointerEventData e)
         {
-            if (fingers.Count == 0) pinched = false;
+            if (fingers.Count == 0) pinched = moving = false;
             fingers[e.pointerId] = e.position;
             if (fingers.Count > 1) pinched = true;
         }
@@ -26,15 +28,20 @@ namespace ShowroomTour
             if (!fingers.ContainsKey(e.pointerId)) return;
             float before = Spread();
             fingers[e.pointerId] = e.position;
-            if (fingers.Count == 2) player.Zoom((Spread() - before) / Mathf.Min(Screen.width, Screen.height) * PinchMetres);
-            else if (!pinched) player.Look(e.delta);
+            if (fingers.Count == 2) player.Pinch((Spread() - before) / Mathf.Min(Screen.width, Screen.height) * PinchMetres);
+            else if (!pinched)
+            {
+                // A phone keeps the first bit of a drag to itself, in case it is a tap, and then hands it over in one piece: no jump
+                player.Look(moving ? e.delta : Vector2.ClampMagnitude(e.delta, FirstStep * Mathf.Min(Screen.width, Screen.height)));
+                moving = true;
+            }
         }
 
         public void OnPointerUp(PointerEventData e) { fingers.Remove(e.pointerId); }
 
         public void OnPointerClick(PointerEventData e) { if (!e.dragging && !pinched) player.Tap(e.position); }
 
-        public void OnScroll(PointerEventData e) { player.Zoom(Mathf.Clamp(e.scrollDelta.y, -1f, 1f) * WheelMetres); }
+        public void OnScroll(PointerEventData e) { player.Wheel(Mathf.Clamp(e.scrollDelta.y, -1f, 1f) * WheelMetres); }
 
         void OnDisable() { fingers.Clear(); }
 

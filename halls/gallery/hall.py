@@ -44,6 +44,7 @@ def FINISH(light, position, normal, mask, layout):
 ATLAS_SCALE = (("LED_*", .3), ("Floor_Under", .05), ("Wall_Sign_*", 1.8), ("Sign_Dept_*", .6), ("Downlights_*", .5), ("*Greek_Key", .5), ("*Blocks", .6),
                ("Vault_Rosettes", .6), ("Plant_*", .6))
 LIGHT_SIZE = 1024
+LIFT_KEEP = ("Sign_*", "Balustrades")                              # approved: they stay as they are
 CULL = True                                                        # drop faces nobody can see
 CULL_KEEP = ("Door_*", "Sign_Dept_*")
 CULL_SOFT = ("Plant_*", "Column*", "Pilaster*", "Vault_Rosettes", "Balustrades")

@@ -7,8 +7,9 @@ namespace ShowroomTour
     public class TourPlayer : MonoBehaviour
     {
         public const float EyeHeight = 1.62f;
-        const float LookDegrees = 95f;          // turn for a drag across the short side of the screen
-        const float DoorReach = 40f, ZoomSpeed = 5f, ZoomMax = 5f;
+        const float LookGain = 1.25f;           // 1 = the hall moves exactly as far as the finger
+        const float DoorReach = 40f, GlideSpeed = 5f, GlideMax = 5f;
+        const float SpeedUp = 10f, SlowDown = 30f;  // how fast the walk follows the stick, and how fast it stops when the stick is let go
 
         public Camera eye;
         public TourStick stick;
@@ -17,7 +18,8 @@ namespace ShowroomTour
         CharacterController body;
         Vector3 velocity;
         float yaw, pitch;
-        float zoom;                             // metres still to walk after a pinch
+        float pinch;                            // metres the fingers asked for since the last frame: walked at once, nothing is left over
+        float glide;                            // metres still to walk after a notch of the mouse wheel
 
         public bool Locked { get; set; }
 
@@ -38,7 +40,7 @@ namespace ShowroomTour
             body.enabled = false;
             transform.position = at.position;
             yaw = at.eulerAngles.y;
-            pitch = zoom = 0f;
+            pitch = pinch = glide = 0f;
             Turn();
             body.enabled = true;
         }
@@ -54,24 +56,31 @@ namespace ShowroomTour
 #endif
             move = Vector2.ClampMagnitude(move, 1f);
             Vector3 wanted = Quaternion.Euler(0f, yaw, 0f) * new Vector3(move.x, 0f, move.y) * walkSpeed;
-            velocity = Vector3.Lerp(velocity, wanted, 1f - Mathf.Exp(-10f * Time.deltaTime));
-            float glide = Mathf.Clamp(zoom * (1f - Mathf.Exp(-7f * Time.deltaTime)), -ZoomSpeed * Time.deltaTime, ZoomSpeed * Time.deltaTime);
-            zoom -= glide;
-            body.Move((velocity + Vector3.down * 3f) * Time.deltaTime + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * glide);
+            velocity = Vector3.Lerp(velocity, wanted, 1f - Mathf.Exp(-(move == Vector2.zero ? SlowDown : SpeedUp) * Time.deltaTime));
+            float wheel = Mathf.Clamp(glide * (1f - Mathf.Exp(-7f * Time.deltaTime)), -GlideSpeed * Time.deltaTime, GlideSpeed * Time.deltaTime);
+            glide -= wheel;
+            body.Move((velocity + Vector3.down * 3f) * Time.deltaTime + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * (wheel + pinch));
+            pinch = 0f;
         }
 
         // Zooming in walks forward and zooming out walks back, so the walls and doors still stop the visitor.
-        public void Zoom(float metres)
+        // Fingers: the visitor moves only while they move, and stands still the moment they do.
+        public void Pinch(float metres)
         {
-            if (!Locked) zoom = Mathf.Clamp(zoom + metres, -ZoomMax, ZoomMax);
+            if (!Locked) pinch += metres;
+        }
+
+        public void Wheel(float metres)
+        {
+            if (!Locked) glide = Mathf.Clamp(glide + metres, -GlideMax, GlideMax);
         }
 
         public void Look(Vector2 pixels)
         {
             if (Locked) return;
-            float k = LookDegrees / Mathf.Min(Screen.width, Screen.height);
-            yaw -= pixels.x * k;                  // the hall follows the finger
-            pitch = Mathf.Clamp(pitch + pixels.y * k, -55f, 60f);
+            float k = LookGain * 2f * Mathf.Tan(eye.fieldOfView * Mathf.Deg2Rad / 2f) / Screen.height * Mathf.Rad2Deg;
+            yaw += pixels.x * k;                  // the view goes where the finger goes: right is right, up is up
+            pitch = Mathf.Clamp(pitch - pixels.y * k, -55f, 60f);
             Turn();
         }
 

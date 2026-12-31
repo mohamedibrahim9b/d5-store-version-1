@@ -20,7 +20,7 @@ using UnityEngine.UI;
 public static class ShowroomTourSetup
 {
     const string RigName = "ShowroomTour_Rig", Gallery = "GalleryHall", Kids = "KidsHall", Sneakers = "SneakersHall";
-    const float HoloSize = 0.60f, LabelWidth = 0.21f, LabelAspect = 2.5f;      // metres; the glass itself is 0.44 across
+    const float HoloSize = 0.60f, LabelWidth = 0.31f, LabelAspect = 2.5f;      // metres; the glass itself is 0.44 across
 
     // Metres, in the space of the hall. Foot = middle of the opening on the wall face, Out = into the hall.
     class DoorDef
@@ -75,7 +75,7 @@ public static class ShowroomTourSetup
             if (model == null) { Debug.LogError("[Showroom Tour] SETUP FAILED: " + hall + " was not built. See the message above."); return; }
 
             var rig = new GameObject(RigName);
-            rig.AddComponent<TourHud>();                      // temporary test numbers, top left
+            rig.AddComponent<TourSpeed>().eye = Camera.main;
             string[] moving = Doors.Where(d => d.Hall == hall && d.Leaves != null).Select(d => d.Leaves).ToArray();
             if (ShowroomHallMerge.Merge(model, rig.transform, home + "/Generated/" + hall + "_Merged.asset",
                                         r => moving.Any(r.name.StartsWith)) == null) return;
@@ -84,7 +84,8 @@ public static class ShowroomTourSetup
 
             TourPlayer player = AddPlayer(rig.transform, Starts[hall]);
             AddControls(rig.transform, player);
-            AddFloorMirror(rig.transform, model, player.eye, hall, home + "/Generated/" + hall);
+            AddFloorMirror(rig.transform, model, player.eye, home + "/Generated/" + hall);
+            AddPicture(rig, hall, player.eye);
             foreach (DoorDef d in Doors.Where(d => d.Hall == hall))
                 doors += AddDoor(rig.transform, model, d) ? 1 : 0;
             EditorSceneManager.MarkSceneDirty(scene);
@@ -157,11 +158,13 @@ public static class ShowroomTourSetup
         RectTransform look = Rect(go.transform, "Look Area");
         Stretch(look);
         look.gameObject.AddComponent<Image>().color = Color.clear;
+        look.GetComponent<CanvasRenderer>().cullTransparentMesh = true;  // catches fingers, draws nothing
         look.gameObject.AddComponent<TourLookArea>().player = player;
 
         RectTransform safe = Rect(go.transform, "Safe Area");
         Stretch(safe);
         safe.gameObject.AddComponent<TourSafeArea>();
+        Rect(safe, "Numbers").gameObject.AddComponent<TourHud>();        // temporary test numbers, top left
         RectTransform ring = Rect(safe, "Stick");
         ring.anchorMin = ring.anchorMax = ring.pivot = Vector2.zero;
         ring.anchoredPosition = new Vector2(48f, 48f);
@@ -179,20 +182,31 @@ public static class ShowroomTourSetup
         player.stick = stick;
     }
 
-    [System.Serializable] class MirrorData { public LampData[] lamps; }
-    [System.Serializable] class LampData { public float[] at, glow; public float size; public bool round; }
-
-    static void AddFloorMirror(Transform rig, GameObject model, Camera eye, string hall, string files)
+    static void AddFloorMirror(Transform rig, GameObject model, Camera eye, string files)
     {
-        string path = AssetDatabase.FindAssets(hall + "_Data").Select(AssetDatabase.GUIDToAssetPath).First(p => p.EndsWith("/" + hall + "_Data.json"));
-        LampData[] lamps = JsonUtility.FromJson<MirrorData>(File.ReadAllText(path)).lamps ?? new LampData[0];
         var mirror = rig.gameObject.AddComponent<TourFloorMirror>();
         mirror.eye = eye;
-        mirror.copy = ShowroomMirrorProxy.Build(model, rig, files + "_Mirror.asset", files + "_Mirror.mat", lamps.Select(l => new ShowroomMirrorProxy.Lamp
-        {
-            at = new Vector3(l.at[0], l.at[1], l.at[2]), size = l.size, round = l.round, glow = new Color(l.glow[0], l.glow[1], l.glow[2])
-        }), mirror.floorHeight, TourFloorMirror.Layer, out mirror.backdrop);
+        mirror.copy = ShowroomMirrorProxy.Build(model, rig, files + "_Mirror.asset", files + "_Mirror.mat", mirror.floorHeight, out mirror.backdrop);
         mirror.copy.enabled = false;
+    }
+
+    // The look of the hall goes into a table for the shaders. The volume stays in the scene, switched off: it is where the look is set.
+    static void AddPicture(GameObject rig, string hall, Camera eye)
+    {
+        Volume volume = Object.FindObjectsByType<Volume>(FindObjectsSortMode.None).First(v => v.isGlobal);
+        volume.enabled = true;
+        var picture = rig.AddComponent<TourPicture>();
+        picture.table = ShowroomPictureTable.Build(volume, home + "/Generated/" + hall + "_Picture.asset");
+        picture.enabled = false;
+        picture.enabled = true;                                          // hand it over now
+        volume.enabled = false;
+        eye.allowHDR = false;
+        // Nothing is left to do afterwards. The edge filter calms thin gold lines, but takes a third more time: TourSpeed.cs
+        // switches it on (with renderPostProcessing) for a phone that has time left.
+        UniversalAdditionalCameraData after = eye.GetUniversalAdditionalCameraData();
+        after.renderPostProcessing = false;
+        after.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+        after.volumeLayerMask = 0;
     }
 
     // ---------------------------------------------------------------- Doors

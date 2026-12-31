@@ -83,10 +83,8 @@ public static class ShowroomBuild
             foreach (var d in Object.FindObjectsByType<TourDoor>(FindObjectsSortMode.None)) d.gameObject.SetActive(false);
             foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
             var floor = Object.FindFirstObjectByType<TourFloorMirror>();
-            Camera eye = floor != null ? floor.eye : Camera.main, mirror = null;
+            Camera eye = floor != null ? floor.eye : Camera.main;
             System.Action<string> call = n => { if (floor != null) typeof(TourFloorMirror).GetMethod(n, hidden).Invoke(floor, null); };
-            call("Awake"); call("OnEnable");
-            if (floor != null) mirror = (Camera)typeof(TourFloorMirror).GetField("mirror", hidden).GetValue(floor);
             string file = AssetDatabase.FindAssets(hall + "_Data").Select(AssetDatabase.GUIDToAssetPath).First(p => p.EndsWith(".json"));
             foreach (Shot s in JsonUtility.FromJson<Data>(File.ReadAllText(file)).shots)
             {
@@ -98,7 +96,6 @@ public static class ShowroomBuild
                 var target = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { antiAliasing = 4 };
                 eye.targetTexture = target;
                 call("LateUpdate");
-                if (mirror != null) mirror.Render();
                 eye.Render();
                 RenderTexture.active = target;
                 var raw = new Texture2D(w, h, TextureFormat.RGBAFloat, false, true);
@@ -117,6 +114,8 @@ public static class ShowroomBuild
         Debug.Log("PICTURES OK, target " + EditorUserBuildSettings.activeBuildTarget);
         EditorApplication.Exit(0);
     }
+
+    public static void Flicker() { ShowroomFlicker.Run(); }
 
     // ---------------------------------------------------------------- Builds
     static void Build(BuildTarget target, string path)
