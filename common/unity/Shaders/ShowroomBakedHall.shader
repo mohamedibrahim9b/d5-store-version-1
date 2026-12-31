@@ -65,7 +65,7 @@ Shader "Showroom/Baked Hall"
 
         // The same for the whole scene. Strength stays 0 when no mirror script runs.
         TEXTURE2D(_ShowroomMirrorPicture); SAMPLER(sampler_ShowroomMirrorPicture);
-        float4 _ShowroomMirror;             // strength, floor height, blur (picture pixels per unit of spread)
+        float4 _ShowroomMirror;             // strength, floor height, blur (picture pixels per unit of spread), light that is written as 1
 
         struct Attributes
         {
@@ -114,6 +114,18 @@ Shader "Showroom/Baked Hall"
             #pragma fragment Frag
             #pragma target 3.0
             #pragma multi_compile_instancing
+
+            float4 _ShowroomMirrorPicture_TexelSize;
+
+            // Four soft looks around the place: the picture is smaller than the screen, and one look shows its steps as beads
+            half3 LiveMirror(float2 at, float level)
+            {
+                float2 a = _ShowroomMirrorPicture_TexelSize.xy * exp2(level) * float2(0.75, 0.25), b = _ShowroomMirrorPicture_TexelSize.xy * exp2(level) * float2(-0.25, 0.75);
+                return (SAMPLE_TEXTURE2D_LOD(_ShowroomMirrorPicture, sampler_ShowroomMirrorPicture, at + a, level).rgb
+                      + SAMPLE_TEXTURE2D_LOD(_ShowroomMirrorPicture, sampler_ShowroomMirrorPicture, at - a, level).rgb
+                      + SAMPLE_TEXTURE2D_LOD(_ShowroomMirrorPicture, sampler_ShowroomMirrorPicture, at + b, level).rgb
+                      + SAMPLE_TEXTURE2D_LOD(_ShowroomMirrorPicture, sampler_ShowroomMirrorPicture, at - b, level).rgb) * (0.25 * _ShowroomMirror.w);
+            }
 
             // Where the reflected ray meets the room, so the picture lines up with the real walls.
             float3 RoomDirection(float3 positionWS, float3 r)
@@ -176,7 +188,7 @@ Shader "Showroom/Baked Hall"
                     float way = distance(dir + _ProbePosition.xyz, i.positionWS), near = distance(_WorldSpaceCameraPos, i.positionWS);
                     float rough = _Roughness * _Roughness + 0.09 * _Metallic;             // brushed metal spreads it further
                     float pixels = _ShowroomMirror.z * rough * way / (way + near);
-                    half3 live = SAMPLE_TEXTURE2D_LOD(_ShowroomMirrorPicture, sampler_ShowroomMirrorPicture, i.screen.xy / i.screen.w, log2(max(pixels, 1))).rgb;
+                    half3 live = LiveMirror(i.screen.xy / i.screen.w, log2(max(pixels, 1)));
                     // thin gold lines keep most of their own shine: under a dark wall they would turn black
                     reflection = lerp(reflection, live, _ShowroomMirror.x * (1 - 0.65 * _Metallic));
                 }
@@ -186,7 +198,9 @@ Shader "Showroom/Baked Hall"
                 half keep = 0.96 * (1 - _Metallic);
                 half3 f0 = lerp(_Reflectance.xxx, albedo, _Metallic);
                 half grazing = saturate(2 - _Roughness - keep);
-                half fresnel = Pow4(1 - nv) * (1 - nv);
+                // Seen along its surface everything mirrors like glass. On worked gold that turned every edge that is seen from the
+                // side into a white thread of one pixel, and those crawl: metal keeps its own colour.
+                half fresnel = Pow4(1 - nv) * (1 - nv) * (1 - _Metallic);
                 half r2 = _Roughness * _Roughness;
                 half3 mirrored = lerp(f0, grazing.xxx, fresnel);
                 half3 specular = mirrored * reflection / (r2 * r2 + 1);

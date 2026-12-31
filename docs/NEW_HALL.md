@@ -66,6 +66,6 @@ python showroom.py preview garden           # صور من ملفات Unity نف�
 python showroom.py package garden           # ZIP في dist/
 python showroom.py check
 ```
-بعدها `bash tools/unity.sh setup` و`bash tools/unity.sh flicker`: الرعشة بتبان في الحركة بس، مش في الصور.
+بعدها `bash tools/unity.sh setup` و`bash tools/unity.sh flicker`: الرعشة بتبان في الحركة بس، مش في الصور. ‏`flicker` بيقيس القاعة الجديدة من أماكن `VIEWS` بتاعتها، وبيفشل لو الخطوط بتمشي فوق 1.3% من الصورة أو أي يافطة مجسّمة فوق 6%.
 
 قبل أي APK امشي على الفحص اللي في `docs/PHONE_LOOK.md`.

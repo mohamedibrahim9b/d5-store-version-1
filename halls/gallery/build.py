@@ -316,6 +316,10 @@ class Vault:
 
 COFFER_RINGS = [(0, 0, GOLD), (.028, -.022, GOLD), (.057, 0, PLASTER), (.125, 0, PLASTER), (.150, .085, PLASTER), (.195, .085, GOLD),
                 (.219, .066, GOLD), (.244, .085, PLASTER)]
+# Each gold line is one flat face. With a ridge in the middle it was two sloping faces of 2-3 cm, one light and one dark: from the
+# floor each is about a pixel wide, so the line looked like a twisted rope and crawled when the visitor moved. The baked light
+# was made with the ridges, so they still count for the place of every face in the light map.
+COFFER_RIDGES = 1, 6
 
 
 def coffer(b, gold, v, s0, s1, y0, y1, n, k=1.0):
@@ -328,8 +332,9 @@ def coffer(b, gold, v, s0, s1, y0, y1, n, k=1.0):
     def loop(i):
         ss = [round(s0 + i + (s1 - s0 - 2 * i) * j / n, 5) for j in range(n + 1)]
         return [(s, y0 + i) for s in ss] + [(s, y1 - i) for s in ss[::-1]]
+    T = [loop(rings[-1][0] - d) for i, d in enumerate(dist) if i not in COFFER_RIDGES]
+    rings = [r for i, r in enumerate(rings) if i not in COFFER_RIDGES]
     L = [[v.p(s, y, e) for s, y in loop(i)] for i, e, _ in rings]
-    T = [loop(rings[-1][0] - d) for d in dist]
     ch, m = b.new_chart(), 2 * n + 2
     b.smooth_group()
     for q in range(len(rings) - 1):

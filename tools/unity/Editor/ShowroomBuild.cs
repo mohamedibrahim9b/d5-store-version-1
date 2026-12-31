@@ -16,7 +16,7 @@ public static class ShowroomBuild
 {
     static readonly string[] Tour = { "GalleryHall", "KidsHall", "SneakersHall" };
     static string[] Scenes => EditorBuildSettings.scenes.Select(s => s.path).ToArray();
-    static IEnumerable<string> Halls => Directory.GetFiles("Assets", "*_Data.json", SearchOption.AllDirectories)
+    internal static IEnumerable<string> Halls => Directory.GetFiles("Assets", "*_Data.json", SearchOption.AllDirectories)
         .Select(p => Path.GetFileName(p).Replace("_Data.json", "")).OrderBy(n => n);
 
     // ---------------------------------------------------------------- Project

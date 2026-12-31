@@ -1,23 +1,23 @@
-# Kids Hall - Unity URP (جاهزة)
+# Kids Hall - Unity URP
 
-القاعة دي مخبوزة وجاهزة، ومش محتاج Blender ولا Bake في Unity.
-
-## الملفات
-- `Kids-Hall-Unity.zip`: الحزمة كاملة (Assets + سكربت الـ Setup + الخامات المشتركة). دي أسهل طريقة.
-- `unity/`: نفس الملفات لوحدها: `KidsHall.fbx`، `atlas.json`، وفولدر `Light/` فيه الـ EXR وملف الـ Data.
+الإضاءة مخبوزة جاهزة من Blender، ومش محتاج Bake في Unity.
 
 ## التركيب
 1. افتح مشروع Unity ‏2022.3 LTS أو أحدث وفيه URP شغال.
-2. فك الـ ZIP وانسخ الفولدرين اللي جوه `Assets` لـ Assets بتاعة مشروعك:
-   - `KidsHall`: ملفات القاعة.
-   - `ShowroomCommon`: الخامات والشيدرز وسكربت الـ Setup، مشتركين بين القاعات.
-3. افتح Scene جديدة وشغّل **Showroom > Setup Kids Hall**.
-4. لازم الـ Console يكتب `SETUP OK`. لو كتب `SETUP FAILED`، السطر نفسه بيقول السبب.
-5. شغّل **Showroom > Take Kids Hall Screenshots** وقارن فولدر `Screenshots` بفولدر `Previews`.
+2. لو عندك نسخة قديمة من القاعة، امسح `Assets/KidsHall` الأول.
+3. انسخ الفولدرين اللي جوه `Assets` لـ Assets بتاعة مشروعك:
+   - `KidsHall`: ملفات القاعة دي.
+   - `ShowroomCommon`: الخامات والشيدرز وسكربت الـ Setup، مشتركين بين كل القاعات. لو موجود عندك من قاعة تانية وافق على الاستبدال.
+4. افتح Scene جديدة وشغّل **Showroom > Setup Kids Hall**.
+5. لازم الـ Console يكتب `SETUP OK`. لو كتب `SETUP FAILED`، السطر نفسه بيقول السبب.
+6. شغّل **Showroom > Take Kids Hall Screenshots** وقارن فولدر `Screenshots` بفولدر `Previews`.
 
 ## ممنوع
 - ما تضغطش Generate Lighting.
 - ما تنقلش القاعة من (0,0,0)، لأن الانعكاسات محسوبة على مكانها.
 
+## المنتجات والاستاندات
+حطها وشيلها براحتك، القاعة مخبوزة وهي فاضية. الإضاءة بتوصلها من الـ ambient والانعكاس، ومش هترمي ضل على الأرض من نفسها.
+
 ## الأرقام
-27217 مثلث، 45 draw call، Lightmap واحدة، ومن غير إضاءة حية.
+27,217 مثلث، 6 قطعة، 45 draw call، Lightmap واحدة، ومن غير إضاءة حية.

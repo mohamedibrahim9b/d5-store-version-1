@@ -41,6 +41,7 @@ public class ShowroomAutopilot : MonoBehaviour
         Sharp(false);
         yield return Wait(.6f);
         yield return Picture("01_gallery");
+        yield return CalmLines();
         yield return Stick(1.7f);
 
         foreach (string hall in new[] { "SneakersHall", "KidsHall" })
@@ -216,17 +217,38 @@ public class ShowroomAutopilot : MonoBehaviour
         return most;
     }
 
-    IEnumerator Picture(string name)
+    /// The edge filter of fast phones shows the same picture: same way up, same colours, only calmer edges.
+    IEnumerator CalmLines()
+    {
+        yield return Picture("05_plain");
+        Color32[] plain = last;
+        yield return Picture("05_calm_lines", true);
+        long all = 0;
+        for (int i = 0; i < plain.Length; i++)
+            all += Mathf.Abs(plain[i].r - last[i].r) + Mathf.Abs(plain[i].g - last[i].g) + Mathf.Abs(plain[i].b - last[i].b);
+        float apart = all / (3f * plain.Length);
+        Check(plain.Length == last.Length && apart > .05f && apart < 3f, "edge filter shows the same picture, " + apart.ToString("F2") + " of 255 apart");
+    }
+
+    Color32[] last;
+
+    IEnumerator Picture(string name, bool calmLines = false)
     {
         Time.timeScale = 0;
         Sharp(true);
+        var speed = FindFirstObjectByType<TourSpeed>();
+        speed.enabled = false;                            // it measures this computer, and would change the picture
+        speed.calmLines.enabled = false;
+        speed.calmLines.enabled = calmLines;
         yield return null;
         yield return null;
         yield return new WaitForEndOfFrame();
         Texture2D t = ScreenCapture.CaptureScreenshotAsTexture();
         File.WriteAllBytes(Path.Combine(folder, name + ".png"), t.EncodeToPNG());
+        last = t.GetPixels32();
         Destroy(t);
         Debug.Log("AUTO picture " + name + ": draws=" + Most(draws) + " triangles=" + Most(triangles));
+        speed.calmLines.enabled = false;
         Sharp(false);
         Time.timeScale = 1;
         yield return null;

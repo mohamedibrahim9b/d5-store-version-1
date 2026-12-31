@@ -74,6 +74,12 @@ const hint = () => {
 turn.onclick = () => { closed = true; hint(); };
 upright.addEventListener('change', hint);
 
+// A finger on the hall moves only the hall. Without this a pull downwards also drags the window of the app that shows the page.
+// The game reads the fingers itself, so it does not miss anything.
+for (const what of ['touchstart', 'touchmove'])
+  document.addEventListener(what, e => { if (playing && e.cancelable && e.target === $('unity-canvas')) e.preventDefault(); }, { passive: false });
+for (const what of ['gesturestart', 'gesturechange', 'contextmenu']) document.addEventListener(what, e => e.preventDefault(), { passive: false });
+
 const run = () => createUnityInstance($('unity-canvas'), {
   dataUrl: 'game/data.bin', frameworkUrl: 'game/framework.js', codeUrl: 'game/code.bin',
   streamingAssetsUrl: 'StreamingAssets', companyName: 'D5', productName: 'D5 Showroom', productVersion: '1',

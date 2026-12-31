@@ -1,6 +1,6 @@
-// Fits the picture to the phone. One that has time left also calms the thin gold lines (an edge filter over the whole picture).
-// One that cannot draw all pixels in time draws fewer and stretches the picture: one small step at a time, and only as long
-// as that really helps. The stick and the words stay sharp.
+// Fits the picture to the phone. One that cannot draw all pixels in time draws fewer and stretches the picture: one small step at
+// a time, and only as long as that really helps. Every other phone tries an edge filter over the whole picture (TourCalmLines),
+// which calms thin gold lines, and keeps it when frames take hardly longer. The stick and the words stay sharp.
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -13,15 +13,16 @@ namespace ShowroomTour
         const float Slow = 0.0195f;                 // under 51
         const float Settle = 1.5f, Window = 2f;     // seconds that are left out after a change, and measured
         const float Helped = 0.93f;                 // a step stays if a frame takes at most this part of the time it took before
+        const float Dearest = 1.08f;                // the filter stays if a frame takes at most this part longer. Not under 1 / Helped
         static readonly float[] Steps = { 1f, 0.87f, 0.75f };
 
         const int Calm = -1;                        // the step before the first: all pixels and the edge filter
 
-        public Camera eye;
+        public TourCalmLines calmLines;
 
         static int step;                            // kept from hall to hall
-        static bool done, tried;
-        static float before;                        // time of a frame before the last step
+        static bool enough, tooDear, proven;        // no more smaller pictures / no filter on this phone / the filter is not what makes it slow
+        static float before, plain, calm;           // time of a frame: before the last step, without the filter, with it
 
         float wait, span;
         int frames;
@@ -30,7 +31,7 @@ namespace ShowroomTour
         public static bool CalmLines => step == Calm;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { step = 0; done = tried = false; before = 0f; }
+        static void ResetStatics() { step = 0; enough = tooDear = proven = false; before = plain = calm = 0f; }
 
         void OnEnable() { Restart(); Use(step); }
 
@@ -44,7 +45,7 @@ namespace ShowroomTour
 
         void Update()
         {
-            if (done || TourState.Busy) { Restart(); return; }
+            if (TourState.Busy) { Restart(); return; }
             float dt = Time.unscaledDeltaTime;
             if (wait > 0f) { wait -= dt; return; }
             span += dt;
@@ -58,15 +59,25 @@ namespace ShowroomTour
         {
             if (step == Calm)
             {
-                if (now > Fast) Use(0);                         // it costs too much here, and is not tried again
+                if (proven || now <= (plain <= Fast ? Fast : plain * Dearest)) return;
+                calm = now;                                     // does the filter cost that much, or is the phone itself slower now (heat)?
+                Use(0);
+            }
+            else if (calm > 0f)
+            {
+                bool innocent = now > calm * Helped;            // without it the phone is just as slow
+                calm = 0f;
+                if (innocent) { proven = true; UseCalm(now); } else tooDear = true;
             }
             else if (before > 0f && now > before * Helped)
             {
-                // fewer pixels did not help (a phone that saves its battery, say): back to the sharper picture, and leave it
-                done = true;
+                // Fewer pixels did not help: back to the sharper picture for good. Such a phone waits for something else than
+                // pixels, so it often has the filter for free.
+                before = 0f;
+                enough = true;
                 Use(step - 1);
             }
-            else if (now > Slow && step < Steps.Length - 1)
+            else if (now > Slow && step < Steps.Length - 1 && !enough)
             {
                 before = now;
                 Use(step + 1);
@@ -74,17 +85,21 @@ namespace ShowroomTour
             else
             {
                 before = 0f;
-                if (now > Fast || step > 0 || tried) return;
-                tried = true;
-                Use(Calm);
+                if (step == 0 && !tooDear) UseCalm(now);
             }
+        }
+
+        void UseCalm(float now)
+        {
+            plain = now;
+            Use(Calm);
         }
 
         void Use(int number)
         {
             step = number;
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) urp.renderScale = Scale;
-            if (eye != null) eye.GetUniversalAdditionalCameraData().renderPostProcessing = CalmLines;
+            if (calmLines != null) calmLines.enabled = CalmLines;
         }
     }
 }

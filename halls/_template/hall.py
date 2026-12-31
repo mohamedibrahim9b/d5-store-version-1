@@ -23,7 +23,8 @@ LIGHT_SIZE = 1024                                                  # bake at 204
 CULL = True                                                        # drop faces nobody can see
 CULL_KEEP = ()                                                     # meshes never culled, e.g. ("Door_*",)
 CULL_SOFT = ("Column*",)                                           # culled only when all their neighbours are hidden (see core.py)
-PIVOTS = ()                                                        # meshes whose origin moves to the hinge, e.g. ("Door_*",)
+PIVOTS = ("Sign_*",)                                               # own objects: doors (origin at the hinge, e.g. "Door_*") and signs
+                                                                   # with solid letters, which get a soft picture for the distance
 
 
 def ZONE(name, centre):
